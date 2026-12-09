@@ -15,13 +15,13 @@ async function testToken() {
   try {
     console.log('Generating OAuth token...');
     const token = await mpesa.getAccessToken();
-    console.log('\n✅ SUCCESS!');
+    console.log('\nSUCCESS!');
     console.log('Token:', token);
     console.log('Token Length:', token.length);
     console.log('Expiry:', new Date(mpesa.getTokenExpiry()!).toLocaleString());
     
-    console.log('\n📝 Your credentials are valid!');
-    console.log('\n⚠️  Next steps:');
+    console.log('\nYour credentials are valid!');
+    console.log('\n Next steps:');
     console.log('1. Go to https://developer.safaricom.co.ke/MyApps');
     console.log('2. Select your app');
     console.log('3. Click "Add Product" or "Subscribe"');
@@ -29,7 +29,7 @@ async function testToken() {
     console.log('5. Then try the full test again\n');
     
   } catch (error: any) {
-    console.error('\n❌ Error:', error.message);
+    console.error('\n Error:', error.message);
     console.error('\nYour Consumer Key/Secret might be incorrect.');
     console.error('Please verify them at https://developer.safaricom.co.ke/\n');
   }

@@ -1,4 +1,3 @@
-
 import { AxiosInstance } from 'axios';
 import {
   StkPushRequest,
@@ -16,7 +15,7 @@ import {
   validateUrl,
 } from '../core/utils';
 import { MissingConfigError, ValidationError } from '../core/errors';
-import { executeWithRetry, addAuthHeader } from '../core/client';
+import { authenticatedPost } from '../core/client';
 
 export class StkService {
   private readonly httpClient: AxiosInstance;
@@ -32,56 +31,66 @@ export class StkService {
   public async initiateSTKPush(params: StkPushRequest): Promise<StkPushResponse> {
     this.validateSTKPushParams(params);
 
-    const { amount, phone, accountReference, transactionDesc, callbackUrl } = params;
+    const {
+      amount,
+      phone,
+      accountReference,
+      transactionDesc,
+      callbackUrl,
+      tillNumber,
+      transactionType,
+      partyB,
+    } = params;
 
-    
+    validateAmount(amount);
     const formattedPhone = formatPhoneNumber(phone);
 
-    
-    validateAmount(amount);
+    const finalCallbackUrl = callbackUrl || this.config.callbackUrl;
+    if (!finalCallbackUrl) {
+      throw new ValidationError('Callback URL is required');
+    }
+    validateUrl(finalCallbackUrl, 'callbackUrl');
 
-    
+    const resolvedTransactionType =
+      transactionType ?? (tillNumber ? 'CustomerBuyGoodsOnline' : 'CustomerPayBillOnline');
+
+    if (
+      resolvedTransactionType !== 'CustomerPayBillOnline' &&
+      resolvedTransactionType !== 'CustomerBuyGoodsOnline'
+    ) {
+      throw new ValidationError(
+        `Invalid transactionType: ${String(resolvedTransactionType)}. Must be CustomerPayBillOnline or CustomerBuyGoodsOnline`,
+      );
+    }
+
+    const resolvedPartyB = partyB || tillNumber || this.config.shortcode;
     const timestamp = generateTimestamp();
     const password = generatePassword(this.config.shortcode, this.config.passkey, timestamp);
 
-    
-    const finalCallbackUrl = callbackUrl || this.getDefaultCallbackUrl();
-    if (finalCallbackUrl) {
-      validateUrl(finalCallbackUrl, 'callbackUrl');
-    }
-
-    
     const requestBody = {
       BusinessShortCode: this.config.shortcode,
       Password: password,
       Timestamp: timestamp,
-      TransactionType: 'CustomerPayBillOnline',
-      Amount: Math.round(amount),
+      TransactionType: resolvedTransactionType,
+      Amount: amount,
       PartyA: formattedPhone,
-      PartyB: this.config.shortcode,
+      PartyB: resolvedPartyB,
       PhoneNumber: formattedPhone,
       CallBackURL: finalCallbackUrl,
       AccountReference: accountReference,
       TransactionDesc: transactionDesc || accountReference,
     };
 
-    
-    const token = await this.tokenManager.getToken();
-
-    
-    const response = await executeWithRetry(
-      async () => {
-        const res = await this.httpClient.post<StkPushResponse>(
-          '/mpesa/stkpush/v1/processrequest',
-          requestBody,
-          addAuthHeader({}, token),
-        );
-        return res.data;
+    return authenticatedPost<StkPushResponse>(
+      this.httpClient,
+      this.tokenManager,
+      '/mpesa/stkpush/v1/processrequest',
+      requestBody,
+      {
+        maxRetries: this.config.maxRetries ?? 3,
+        idempotent: false,
       },
-      this.config.maxRetries || 3,
     );
-
-    return response;
   }
 
   public async querySTKPush(params: StkQueryRequest): Promise<StkQueryResponse> {
@@ -91,11 +100,9 @@ export class StkService {
       throw new ValidationError('CheckoutRequestID is required');
     }
 
-    
     const timestamp = generateTimestamp();
     const password = generatePassword(this.config.shortcode, this.config.passkey, timestamp);
 
-    
     const requestBody = {
       BusinessShortCode: this.config.shortcode,
       Password: password,
@@ -103,27 +110,20 @@ export class StkService {
       CheckoutRequestID: checkoutRequestId,
     };
 
-    
-    const token = await this.tokenManager.getToken();
-
-    
-    const response = await executeWithRetry(
-      async () => {
-        const res = await this.httpClient.post<StkQueryResponse>(
-          '/mpesa/stkpushquery/v1/query',
-          requestBody,
-          addAuthHeader({}, token),
-        );
-        return res.data;
+    return authenticatedPost<StkQueryResponse>(
+      this.httpClient,
+      this.tokenManager,
+      '/mpesa/stkpushquery/v1/query',
+      requestBody,
+      {
+        maxRetries: this.config.maxRetries ?? 3,
+        idempotent: true,
       },
-      this.config.maxRetries || 3,
     );
-
-    return response;
   }
 
   private validateSTKPushParams(params: StkPushRequest): void {
-    if (!params.amount) {
+    if (params.amount === undefined || params.amount === null) {
       throw new ValidationError('Amount is required');
     }
     if (!params.phone) {
@@ -138,10 +138,6 @@ export class StkService {
     if (!this.config.passkey) {
       throw new MissingConfigError('passkey');
     }
-  }
-
-  private getDefaultCallbackUrl(): string {
-    return '';
   }
 }
 

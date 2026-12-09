@@ -7,9 +7,9 @@ export class MpesaError extends Error {
     this.name = this.constructor.name;
     this.statusCode = statusCode;
     this.details = details;
-    
-    if (typeof (Error as any).captureStackTrace === 'function') {
-      (Error as any).captureStackTrace(this, this.constructor);
+
+    if (typeof Error.captureStackTrace === 'function') {
+      Error.captureStackTrace(this, this.constructor);
     }
   }
 }
@@ -63,11 +63,15 @@ export class TimeoutError extends MpesaError {
 }
 
 export class MaxRetriesExceededError extends MpesaError {
-  constructor(attempts: number) {
-    super(`Maximum retry attempts (${attempts}) exceeded`, 503);
+  public readonly cause?: unknown;
+
+  constructor(attempts: number, lastError?: unknown) {
+    super(`Maximum retry attempts (${attempts}) exceeded`, 503, lastError);
+    this.cause = lastError;
   }
 }
 
+// TODO: move this somewhere else
 export class InvalidUrlError extends MpesaError {
   constructor(url: string, field: string) {
     super(`Invalid URL for ${field}: ${url}. Must be a valid HTTPS URL`, 400);
@@ -75,16 +79,13 @@ export class InvalidUrlError extends MpesaError {
 }
 
 export class InvalidAmountError extends MpesaError {
-  constructor(amount: number) {
+  constructor(amount: unknown) {
     super(`Invalid amount: ${amount}. Amount must be a positive number greater than 0`, 400);
   }
 }
 
 export class InvalidEnvironmentError extends MpesaError {
-  constructor(environment: string) {
-    super(
-      `Invalid environment: ${environment}. Must be either 'sandbox' or 'production'`,
-      400,
-    );
+  constructor(env: string) {
+    super(`Invalid env: ${env}. Must be either 'sandbox' or 'production'`, 400);
   }
 }

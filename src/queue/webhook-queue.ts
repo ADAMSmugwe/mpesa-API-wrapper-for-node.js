@@ -1,18 +1,21 @@
 /**
  * Webhook Queue Processor using BullMQ
  * Handles MPesa callbacks asynchronously with retries and error handling
- * 
+ *
  * Install: npm install bullmq ioredis
  */
 
 import { Queue, Worker, QueueEvents } from 'bullmq';
 import { Redis } from 'ioredis';
+import { Request, Response } from 'express';
+
+export type WebhookPayload = Record<string, unknown>;
 
 export interface MpesaWebhookJob {
   type: 'stk_callback' | 'c2b_callback' | 'b2c_result' | 'timeout';
-  payload: any;
+  payload: WebhookPayload;
   timestamp: number;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 }
 
 export interface WebhookQueueOptions {
@@ -32,10 +35,13 @@ export interface WebhookQueueOptions {
  * MPesa Webhook Queue Manager
  */
 export class MpesaWebhookQueue {
-  private queue: Queue;
-  private worker: Worker | null = null;
+  private queue: Queue<MpesaWebhookJob>;
+  private worker: Worker<MpesaWebhookJob> | null = null;
+  private workerConnection: Redis | null = null;
   private queueEvents: QueueEvents;
+  private queueEventsConnection: Redis;
   private connection: Redis;
+  private readonly defaultConcurrency: number;
 
   constructor(options: WebhookQueueOptions = {}) {
     const {
@@ -46,7 +52,9 @@ export class MpesaWebhookQueue {
       removeOnFail = false,
     } = options;
 
-    // Create Redis connection
+    this.defaultConcurrency = concurrency;
+
+    // Create base Redis connection
     this.connection = new Redis({
       host: redis.host || 'localhost',
       port: redis.port || 6379,
@@ -56,7 +64,7 @@ export class MpesaWebhookQueue {
     });
 
     // Create queue
-    this.queue = new Queue(queueName, {
+    this.queue = new Queue<MpesaWebhookJob>(queueName, {
       connection: this.connection,
       defaultJobOptions: {
         attempts: 3,
@@ -69,9 +77,10 @@ export class MpesaWebhookQueue {
       },
     });
 
-    // Create queue events for monitoring
+    // Dedicated connection for QueueEvents (BullMQ requires blocking connections not to be shared)
+    this.queueEventsConnection = this.connection.duplicate();
     this.queueEvents = new QueueEvents(queueName, {
-      connection: this.connection,
+      connection: this.queueEventsConnection,
     });
 
     this.setupEventListeners();
@@ -82,8 +91,8 @@ export class MpesaWebhookQueue {
    */
   async addWebhook(
     type: MpesaWebhookJob['type'],
-    payload: any,
-    metadata?: Record<string, any>
+    payload: WebhookPayload,
+    metadata?: Record<string, unknown>,
   ): Promise<string> {
     const job = await this.queue.add(
       type,
@@ -95,29 +104,29 @@ export class MpesaWebhookQueue {
       },
       {
         priority: this.getPriority(type),
-      }
+      },
     );
 
-    return job.id!;
+    return job.id ?? '';
   }
 
   /**
    * Process webhooks with a handler function
    */
-  startProcessing(
-    handler: (job: MpesaWebhookJob) => Promise<void>,
-    concurrency: number = 5
-  ): void {
-    this.worker = new Worker(
+  startProcessing(handler: (job: MpesaWebhookJob) => Promise<void>, concurrency?: number): void {
+    const effectiveConcurrency = concurrency ?? this.defaultConcurrency;
+    this.workerConnection = this.connection.duplicate();
+
+    this.worker = new Worker<MpesaWebhookJob>(
       this.queue.name,
       async (job) => {
         console.log(`Processing webhook job ${job.id} (${job.data.type})`);
         await handler(job.data);
       },
       {
-        connection: this.connection,
-        concurrency,
-      }
+        connection: this.workerConnection,
+        concurrency: effectiveConcurrency,
+      },
     );
 
     this.worker.on('completed', (job) => {
@@ -136,6 +145,10 @@ export class MpesaWebhookQueue {
     if (this.worker) {
       await this.worker.close();
       this.worker = null;
+    }
+    if (this.workerConnection) {
+      await this.workerConnection.quit();
+      this.workerConnection = null;
     }
   }
 
@@ -160,9 +173,6 @@ export class MpesaWebhookQueue {
     return { waiting, active, completed, failed, delayed };
   }
 
-  /**
-   * Clean up old jobs
-   */
   async clean(grace: number = 24 * 60 * 60 * 1000): Promise<void> {
     await this.queue.clean(grace, 100, 'completed');
     await this.queue.clean(grace, 100, 'failed');
@@ -175,6 +185,7 @@ export class MpesaWebhookQueue {
     await this.stopProcessing();
     await this.queue.close();
     await this.queueEvents.close();
+    await this.queueEventsConnection.quit();
     await this.connection.quit();
   }
 
@@ -209,29 +220,54 @@ export class MpesaWebhookQueue {
   }
 }
 
+function detectWebhookType(req: Request): MpesaWebhookJob['type'] {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const stkBody = body.Body as Record<string, unknown> | undefined;
+
+  if (stkBody && typeof stkBody === 'object' && 'stkCallback' in stkBody) {
+    return 'stk_callback';
+  }
+  if ('Result' in body) {
+    return 'b2c_result';
+  }
+  if ('TransID' in body || 'TransactionType' in body) {
+    return 'c2b_callback';
+  }
+
+  const lowerPath = req.path.toLowerCase();
+  if (lowerPath.includes('timeout')) {
+    return 'timeout';
+  }
+  if (lowerPath.includes('b2c')) {
+    return 'b2c_result';
+  }
+  if (lowerPath.includes('stk')) {
+    return 'stk_callback';
+  }
+  return 'c2b_callback';
+}
+
 /**
  * Express Middleware with Queue Integration
  */
 export function mpesaQueueMiddleware(webhookQueue: MpesaWebhookQueue) {
-  return async (req: any, res: any, next: any) => {
+  return async (req: Request, res: Response): Promise<void> => {
     try {
-      // Determine webhook type from URL or body
-      const type = req.path.includes('stk') ? 'stk_callback' : 'c2b_callback';
+      const type = detectWebhookType(req);
+      const payload = req.body && typeof req.body === 'object' ? (req.body as WebhookPayload) : {};
 
-      // Add to queue instead of processing immediately
-      const jobId = await webhookQueue.addWebhook(type, req.body, {
+      const jobId = await webhookQueue.addWebhook(type, payload, {
         ip: req.ip,
         userAgent: req.get('user-agent'),
         timestamp: new Date().toISOString(),
       });
 
-      // Respond immediately to MPesa
       res.json({
         ResultCode: 0,
         ResultDesc: 'Success',
         QueueJobId: jobId,
       });
-    } catch (error: any) {
+    } catch (error) {
       console.error('Queue middleware error:', error);
       res.status(500).json({
         ResultCode: 1,
@@ -241,9 +277,6 @@ export function mpesaQueueMiddleware(webhookQueue: MpesaWebhookQueue) {
   };
 }
 
-/**
- * Example: Process webhooks from queue
- */
 export async function processWebhook(job: MpesaWebhookJob): Promise<void> {
   const { type, payload, timestamp } = job;
 
@@ -264,26 +297,24 @@ export async function processWebhook(job: MpesaWebhookJob): Promise<void> {
         await handleTimeout(payload);
         break;
     }
-  } catch (error: any) {
+  } catch (error) {
     console.error(`Error processing ${type}:`, error);
     throw error; // Let BullMQ handle retries
   }
 }
 
-async function handleSTKCallback(payload: any): Promise<void> {
-  // Your business logic here
-  // e.g., Update database, send notifications, etc.
+async function handleSTKCallback(payload: WebhookPayload): Promise<void> {
   console.log('STK Callback:', payload);
 }
 
-async function handleC2BCallback(payload: any): Promise<void> {
+async function handleC2BCallback(payload: WebhookPayload): Promise<void> {
   console.log('C2B Callback:', payload);
 }
 
-async function handleB2CResult(payload: any): Promise<void> {
+async function handleB2CResult(payload: WebhookPayload): Promise<void> {
   console.log('B2C Result:', payload);
 }
 
-async function handleTimeout(payload: any): Promise<void> {
+async function handleTimeout(payload: WebhookPayload): Promise<void> {
   console.log('Timeout:', payload);
 }

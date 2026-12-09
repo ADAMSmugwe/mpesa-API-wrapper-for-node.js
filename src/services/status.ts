@@ -1,14 +1,9 @@
-
 import { AxiosInstance } from 'axios';
-import {
-  TransactionStatusRequest,
-  TransactionStatusResponse,
-  MpesaConfig,
-} from '../core/types';
+import { TransactionStatusRequest, TransactionStatusResponse, MpesaConfig } from '../core/types';
 import { TokenManager } from '../core/token';
 import { validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
-import { executeWithRetry, addAuthHeader } from '../core/client';
+import { authenticatedPost } from '../core/client';
 
 export class TransactionStatusService {
   private readonly httpClient: AxiosInstance;
@@ -21,25 +16,24 @@ export class TransactionStatusService {
     this.config = config;
   }
 
-  public async queryStatus(
-    params: TransactionStatusRequest,
-  ): Promise<TransactionStatusResponse> {
+  public async queryStatus(params: TransactionStatusRequest): Promise<TransactionStatusResponse> {
     this.validateStatusParams(params);
 
     const { transactionId, occasion, remarks, resultUrl, timeoutUrl } = params;
 
-    
-    const finalResultUrl = resultUrl || this.getDefaultResultUrl();
-    const finalTimeoutUrl = timeoutUrl || this.getDefaultTimeoutUrl();
+    const finalResultUrl = resultUrl || this.config.resultUrl;
+    const finalTimeoutUrl = timeoutUrl || this.config.timeoutUrl;
 
-    if (finalResultUrl) {
-      validateUrl(finalResultUrl, 'resultUrl');
+    if (!finalResultUrl) {
+      throw new ValidationError('Result URL is required');
     }
-    if (finalTimeoutUrl) {
-      validateUrl(finalTimeoutUrl, 'timeoutUrl');
+    if (!finalTimeoutUrl) {
+      throw new ValidationError('Timeout URL is required');
     }
 
-    
+    validateUrl(finalResultUrl, 'resultUrl');
+    validateUrl(finalTimeoutUrl, 'timeoutUrl');
+
     if (!this.config.initiatorName) {
       throw new MissingConfigError('initiatorName');
     }
@@ -47,37 +41,29 @@ export class TransactionStatusService {
       throw new MissingConfigError('securityCredential');
     }
 
-    
     const requestBody = {
       Initiator: this.config.initiatorName,
       SecurityCredential: this.config.securityCredential,
       CommandID: 'TransactionStatusQuery',
       TransactionID: transactionId,
       PartyA: this.config.shortcode,
-      IdentifierType: '4', 
+      IdentifierType: '4',
       ResultURL: finalResultUrl,
       QueueTimeOutURL: finalTimeoutUrl,
       Remarks: remarks || 'Transaction Status Query',
       Occasion: occasion || 'Query',
     };
 
-    
-    const token = await this.tokenManager.getToken();
-
-    
-    const response = await executeWithRetry(
-      async () => {
-        const res = await this.httpClient.post<TransactionStatusResponse>(
-          '/mpesa/transactionstatus/v1/query',
-          requestBody,
-          addAuthHeader({}, token),
-        );
-        return res.data;
+    return authenticatedPost<TransactionStatusResponse>(
+      this.httpClient,
+      this.tokenManager,
+      '/mpesa/transactionstatus/v1/query',
+      requestBody,
+      {
+        maxRetries: this.config.maxRetries ?? 3,
+        idempotent: true,
       },
-      this.config.maxRetries || 3,
     );
-
-    return response;
   }
 
   private validateStatusParams(params: TransactionStatusRequest): void {
@@ -87,14 +73,6 @@ export class TransactionStatusService {
     if (!this.config.shortcode) {
       throw new MissingConfigError('shortcode');
     }
-  }
-
-  private getDefaultResultUrl(): string {
-    return '';
-  }
-
-  private getDefaultTimeoutUrl(): string {
-    return '';
   }
 }
 

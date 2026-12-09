@@ -50,6 +50,19 @@ program
     .name('mpesa-cli')
     .description('Adams MPesa SDK CLI - Test and interact with MPesa API from command line')
     .version(packageJson.version);
+function parsePositiveIntegerAmount(raw) {
+    const trimmed = String(raw ?? '').trim();
+    if (!/^\d+$/.test(trimmed)) {
+        console.error(`❌ Error: Invalid amount "${raw}". Amount must be a positive whole number.`);
+        process.exit(1);
+    }
+    const parsed = parseInt(trimmed, 10);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+        console.error(`❌ Error: Invalid amount "${raw}". Amount must be greater than 0.`);
+        process.exit(1);
+    }
+    return parsed;
+}
 // Initialize MPesa instance
 function getMpesaInstance() {
     const consumerKey = process.env.MPESA_CONSUMER_KEY;
@@ -64,11 +77,16 @@ function getMpesaInstance() {
         process.exit(1);
     }
     return new index_js_1.default({
-        consumerKey,
-        consumerSecret,
+        cKey: consumerKey,
+        cSecret: consumerSecret,
         shortcode,
         passkey,
-        environment: (process.env.MPESA_ENVIRONMENT || 'sandbox'),
+        env: (process.env.MPESA_ENVIRONMENT || 'sandbox'),
+        initiatorName: process.env.MPESA_INITIATOR_NAME,
+        securityCredential: process.env.MPESA_SECURITY_CREDENTIAL,
+        callbackUrl: process.env.MPESA_CALLBACK_URL,
+        resultUrl: process.env.MPESA_RESULT_URL,
+        timeoutUrl: process.env.MPESA_TIMEOUT_URL,
     });
 }
 // STK Push Command
@@ -83,9 +101,10 @@ program
     .action(async (options) => {
     try {
         const mpesa = getMpesaInstance();
+        const amount = parsePositiveIntegerAmount(options.amount);
         console.log('🚀 Initiating STK Push...\n');
         const response = await mpesa.stkPush({
-            amount: parseInt(options.amount),
+            amount,
             phone: options.phone,
             accountReference: options.reference,
             transactionDesc: options.description,
@@ -100,7 +119,8 @@ program
         console.log('\n💡 Tip: Use "mpesa-cli stk-query" to check payment status');
     }
     catch (error) {
-        console.error('❌ Error:', error.message);
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('❌ Error:', message);
         process.exit(1);
     }
 });
@@ -129,7 +149,8 @@ program
         }
     }
     catch (error) {
-        console.error('❌ Error:', error.message);
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('❌ Error:', message);
         process.exit(1);
     }
 });
@@ -145,8 +166,8 @@ program
         const mpesa = getMpesaInstance();
         console.log('📝 Registering C2B URLs...\n');
         const response = await mpesa.c2bRegister({
-            validationUrl: options.validation || process.env.MPESA_VALIDATION_URL,
-            confirmationUrl: options.confirmation || process.env.MPESA_CONFIRMATION_URL,
+            validationUrl: options.validation || process.env.MPESA_VALIDATION_URL || '',
+            confirmationUrl: options.confirmation || process.env.MPESA_CONFIRMATION_URL || '',
             responseType: options.responseType,
         });
         console.log('✅ URLs Registered Successfully!\n');
@@ -156,7 +177,8 @@ program
         console.log('  Response Description:', response.ResponseDescription);
     }
     catch (error) {
-        console.error('❌ Error:', error.message);
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('❌ Error:', message);
         process.exit(1);
     }
 });
@@ -172,9 +194,10 @@ program
     .action(async (options) => {
     try {
         const mpesa = getMpesaInstance();
+        const amount = parsePositiveIntegerAmount(options.amount);
         console.log('💸 Initiating B2C Payment...\n');
         const response = await mpesa.b2c({
-            amount: parseInt(options.amount),
+            amount,
             phone: options.phone,
             commandId: options.type,
             occasion: options.occasion || 'Payment',
@@ -190,7 +213,8 @@ program
         console.log('  Response Description:', response.ResponseDescription);
     }
     catch (error) {
-        console.error('❌ Error:', error.message);
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('❌ Error:', message);
         process.exit(1);
     }
 });
@@ -211,7 +235,8 @@ program
         console.log('\n💡 Token is cached and will be reused for subsequent requests');
     }
     catch (error) {
-        console.error('❌ Error:', error.message);
+        const message = error instanceof Error ? error.message : String(error);
+        console.error('❌ Error:', message);
         process.exit(1);
     }
 });

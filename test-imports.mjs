@@ -20,7 +20,7 @@ import Mpesa, {
   formatPhoneNumber,
   validateAmount,
   sanitizeForLogging,
-} from './dist/index.js';
+} from './dist/index.mjs';
 
 console.log('✅ All imports successful!\n');
 

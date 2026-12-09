@@ -1,13 +1,10 @@
+import * as fs from 'fs';
+
 /**
  * Token Storage Interface
  * Implement this interface to create custom token storage adapters
  */
 export interface TokenStorage {
-  /**
-   * Store the access token
-   * @param token - The OAuth access token
-   * @param expiresIn - Expiry time in seconds
-   */
   set(token: string, expiresIn: number): Promise<void> | void;
 
   /**
@@ -16,9 +13,6 @@ export interface TokenStorage {
    */
   get(): Promise<string | null> | string | null;
 
-  /**
-   * Clear/invalidate the stored token
-   */
   clear(): Promise<void> | void;
 
   /**
@@ -27,19 +21,18 @@ export interface TokenStorage {
   isValid(): Promise<boolean> | boolean;
 }
 
-/**
- * In-Memory Token Storage (Default)
- * Stores tokens in application memory
- * Token is lost when application restarts
- */
+function calculateExpiryTimestamp(expiresIn: number): number {
+  const safeSeconds = expiresIn > 60 ? expiresIn - 60 : Math.max(0.1, expiresIn * 0.9);
+  return Date.now() + Math.floor(safeSeconds * 1000);
+}
+
 export class MemoryTokenStorage implements TokenStorage {
   private token: string | null = null;
   private expiry: number | null = null;
 
   set(token: string, expiresIn: number): void {
     this.token = token;
-    // Store expiry time in milliseconds (subtract 60 seconds for safety margin)
-    this.expiry = Date.now() + (expiresIn - 60) * 1000;
+    this.expiry = calculateExpiryTimestamp(expiresIn);
   }
 
   get(): string | null {
@@ -63,6 +56,14 @@ export class MemoryTokenStorage implements TokenStorage {
   }
 }
 
+export interface RedisClientLike {
+  setex?(key: string, seconds: number, value: string): Promise<unknown>;
+  setEx?(key: string, seconds: number, value: string): Promise<unknown>;
+  set?(key: string, value: string, options?: { EX?: number }): Promise<unknown>;
+  get(key: string): Promise<string | null>;
+  del(key: string): Promise<unknown>;
+}
+
 /**
  * Redis Token Storage
  * Stores tokens in Redis for distributed systems
@@ -70,17 +71,26 @@ export class MemoryTokenStorage implements TokenStorage {
  */
 export class RedisTokenStorage implements TokenStorage {
   private readonly keyPrefix: string;
-  private readonly client: any;
+  private readonly client: RedisClientLike;
 
-  constructor(redisClient: any, options: { keyPrefix?: string } = {}) {
+  constructor(redisClient: RedisClientLike, options: { keyPrefix?: string } = {}) {
     this.client = redisClient;
     this.keyPrefix = options.keyPrefix || 'mpesa:token';
   }
 
   async set(token: string, expiresIn: number): Promise<void> {
     const key = `${this.keyPrefix}:access_token`;
-    // Subtract 60 seconds for safety margin
-    await this.client.setex(key, expiresIn - 60, token);
+    const ttl = Math.max(1, Math.floor(expiresIn - 60));
+
+    if (typeof this.client.setex === 'function') {
+      await this.client.setex(key, ttl, token);
+    } else if (typeof this.client.setEx === 'function') {
+      await this.client.setEx(key, ttl, token);
+    } else if (typeof this.client.set === 'function') {
+      await this.client.set(key, token, { EX: ttl });
+    } else {
+      throw new Error('Redis client does not implement setex, setEx, or set');
+    }
   }
 
   async get(): Promise<string | null> {
@@ -112,22 +122,26 @@ export class FileTokenStorage implements TokenStorage {
   }
 
   set(token: string, expiresIn: number): void {
-    const fs = require('fs');
     const data = {
       token,
-      expiry: Date.now() + (expiresIn - 60) * 1000,
+      expiry: calculateExpiryTimestamp(expiresIn),
     };
-    fs.writeFileSync(this.filePath, JSON.stringify(data), 'utf-8');
+    fs.writeFileSync(this.filePath, JSON.stringify(data), {
+      encoding: 'utf-8',
+      mode: 0o600,
+    });
   }
 
   get(): string | null {
     try {
-      const fs = require('fs');
       if (!fs.existsSync(this.filePath)) {
         return null;
       }
-      const data = JSON.parse(fs.readFileSync(this.filePath, 'utf-8'));
-      if (data.expiry && Date.now() < data.expiry) {
+      const data = JSON.parse(fs.readFileSync(this.filePath, 'utf-8')) as {
+        token?: string;
+        expiry?: number;
+      };
+      if (data.token && data.expiry && Date.now() < data.expiry) {
         return data.token;
       }
       return null;
@@ -138,12 +152,11 @@ export class FileTokenStorage implements TokenStorage {
 
   clear(): void {
     try {
-      const fs = require('fs');
       if (fs.existsSync(this.filePath)) {
         fs.unlinkSync(this.filePath);
       }
     } catch {
-      // Ignore errors
+      // Ignore cleanup errors
     }
   }
 
@@ -162,21 +175,28 @@ export abstract class DatabaseTokenStorage implements TokenStorage {
   abstract set(token: string, expiresIn: number): Promise<void>;
   abstract get(): Promise<string | null>;
   abstract clear(): Promise<void>;
-  
+
   async isValid(): Promise<boolean> {
     const token = await this.get();
     return token !== null;
   }
 }
 
-/**
- * MongoDB Token Storage Example
- */
+export interface MongoCollectionLike {
+  updateOne(
+    filter: Record<string, unknown>,
+    update: Record<string, unknown>,
+    options?: Record<string, unknown>,
+  ): Promise<unknown>;
+  findOne(query: Record<string, unknown>): Promise<{ token?: string } | null>;
+  deleteOne(filter: Record<string, unknown>): Promise<unknown>;
+}
+
 export class MongoDBTokenStorage extends DatabaseTokenStorage {
   protected tableName = 'mpesa_tokens';
-  private collection: any;
+  private collection: MongoCollectionLike;
 
-  constructor(mongoCollection: any) {
+  constructor(mongoCollection: MongoCollectionLike) {
     super();
     this.collection = mongoCollection;
   }
@@ -187,10 +207,10 @@ export class MongoDBTokenStorage extends DatabaseTokenStorage {
       {
         $set: {
           token,
-          expiresAt: new Date(Date.now() + (expiresIn - 60) * 1000),
+          expiresAt: new Date(calculateExpiryTimestamp(expiresIn)),
         },
       },
-      { upsert: true }
+      { upsert: true },
     );
   }
 
@@ -199,6 +219,7 @@ export class MongoDBTokenStorage extends DatabaseTokenStorage {
       _id: 'mpesa_access_token',
       expiresAt: { $gt: new Date() },
     });
+
     return doc?.token || null;
   }
 

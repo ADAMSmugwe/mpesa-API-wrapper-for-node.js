@@ -5,9 +5,12 @@ const path = require('path');
 
 // Compile TypeScript
 console.log('📦 Compiling CLI...');
-execSync('tsc bin/cli.ts --outDir bin --module commonjs --target es2020 --esModuleInterop --resolveJsonModule', {
-  stdio: 'inherit'
-});
+execSync(
+  'tsc bin/cli.ts --outDir bin --module commonjs --target es2020 --esModuleInterop --resolveJsonModule --skipLibCheck',
+  {
+    stdio: 'inherit',
+  },
+);
 
 // Read the compiled file
 const cliPath = path.join(__dirname, 'bin', 'cli.js');

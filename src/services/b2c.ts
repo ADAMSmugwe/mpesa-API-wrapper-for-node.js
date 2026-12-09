@@ -1,10 +1,9 @@
-
 import { AxiosInstance } from 'axios';
 import { B2CRequest, B2CResponse, MpesaConfig } from '../core/types';
 import { TokenManager } from '../core/token';
 import { formatPhoneNumber, validateAmount, validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
-import { executeWithRetry, addAuthHeader } from '../core/client';
+import { authenticatedPost } from '../core/client';
 
 export class B2CService {
   private readonly httpClient: AxiosInstance;
@@ -20,26 +19,33 @@ export class B2CService {
   public async sendPayment(params: B2CRequest): Promise<B2CResponse> {
     this.validateB2CParams(params);
 
-    const { amount, phone, commandId, occasion, remarks, resultUrl, timeoutUrl } = params;
+    const {
+      amount,
+      phone,
+      commandId,
+      occasion,
+      remarks,
+      resultUrl,
+      timeoutUrl,
+      originatorConversationId,
+    } = params;
 
-    
+    validateAmount(amount);
     const formattedPhone = formatPhoneNumber(phone);
 
-    
-    validateAmount(amount);
+    const finalResultUrl = resultUrl || this.config.resultUrl;
+    const finalTimeoutUrl = timeoutUrl || this.config.timeoutUrl;
 
-    
-    const finalResultUrl = resultUrl || this.getDefaultResultUrl();
-    const finalTimeoutUrl = timeoutUrl || this.getDefaultTimeoutUrl();
-
-    if (finalResultUrl) {
-      validateUrl(finalResultUrl, 'resultUrl');
+    if (!finalResultUrl) {
+      throw new ValidationError('Result URL is required');
     }
-    if (finalTimeoutUrl) {
-      validateUrl(finalTimeoutUrl, 'timeoutUrl');
+    if (!finalTimeoutUrl) {
+      throw new ValidationError('Timeout URL is required');
     }
 
-    
+    validateUrl(finalResultUrl, 'resultUrl');
+    validateUrl(finalTimeoutUrl, 'timeoutUrl');
+
     if (!this.config.initiatorName) {
       throw new MissingConfigError('initiatorName');
     }
@@ -47,12 +53,11 @@ export class B2CService {
       throw new MissingConfigError('securityCredential');
     }
 
-    
-    const requestBody = {
+    const requestBody: Record<string, unknown> = {
       InitiatorName: this.config.initiatorName,
       SecurityCredential: this.config.securityCredential,
       CommandID: commandId || 'BusinessPayment',
-      Amount: Math.round(amount),
+      Amount: amount,
       PartyA: this.config.shortcode,
       PartyB: formattedPhone,
       Remarks: remarks || 'B2C Payment',
@@ -61,27 +66,24 @@ export class B2CService {
       Occasion: occasion || 'Payment',
     };
 
-    
-    const token = await this.tokenManager.getToken();
+    if (originatorConversationId) {
+      requestBody.OriginatorConversationID = originatorConversationId;
+    }
 
-    
-    const response = await executeWithRetry(
-      async () => {
-        const res = await this.httpClient.post<B2CResponse>(
-          '/mpesa/b2c/v1/paymentrequest',
-          requestBody,
-          addAuthHeader({}, token),
-        );
-        return res.data;
+    return authenticatedPost<B2CResponse>(
+      this.httpClient,
+      this.tokenManager,
+      '/mpesa/b2c/v1/paymentrequest',
+      requestBody,
+      {
+        maxRetries: this.config.maxRetries ?? 3,
+        idempotent: false,
       },
-      this.config.maxRetries || 3,
     );
-
-    return response;
   }
 
   private validateB2CParams(params: B2CRequest): void {
-    if (!params.amount) {
+    if (params.amount === undefined || params.amount === null) {
       throw new ValidationError('Amount is required');
     }
     if (!params.phone) {
@@ -90,14 +92,6 @@ export class B2CService {
     if (!this.config.shortcode) {
       throw new MissingConfigError('shortcode');
     }
-  }
-
-  private getDefaultResultUrl(): string {
-    return '';
-  }
-
-  private getDefaultTimeoutUrl(): string {
-    return '';
   }
 }
 

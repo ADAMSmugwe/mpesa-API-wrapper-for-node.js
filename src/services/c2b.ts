@@ -1,4 +1,3 @@
-
 import { AxiosInstance } from 'axios';
 import {
   C2BRegisterRequest,
@@ -10,7 +9,7 @@ import {
 import { TokenManager } from '../core/token';
 import { formatPhoneNumber, validateAmount, validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
-import { executeWithRetry, addAuthHeader } from '../core/client';
+import { authenticatedPost } from '../core/client';
 
 export class C2BService {
   private readonly httpClient: AxiosInstance;
@@ -26,13 +25,12 @@ export class C2BService {
   public async registerUrls(params: C2BRegisterRequest): Promise<C2BRegisterResponse> {
     this.validateRegisterParams(params);
 
-    const { validationUrl, confirmationUrl, responseType, shortcode } = params;
+    const { validationUrl, confirmationUrl, responseType, shortcode, apiVersion } = params;
 
-    
     validateUrl(validationUrl, 'validationUrl');
     validateUrl(confirmationUrl, 'confirmationUrl');
 
-    
+    const version = apiVersion ?? 'v2';
     const requestBody = {
       ShortCode: shortcode || this.config.shortcode,
       ResponseType: responseType || 'Completed',
@@ -40,23 +38,16 @@ export class C2BService {
       ValidationURL: validationUrl,
     };
 
-    
-    const token = await this.tokenManager.getToken();
-
-    
-    const response = await executeWithRetry(
-      async () => {
-        const res = await this.httpClient.post<C2BRegisterResponse>(
-          '/mpesa/c2b/v1/registerurl',
-          requestBody,
-          addAuthHeader({}, token),
-        );
-        return res.data;
+    return authenticatedPost<C2BRegisterResponse>(
+      this.httpClient,
+      this.tokenManager,
+      `/mpesa/c2b/${version}/registerurl`,
+      requestBody,
+      {
+        maxRetries: this.config.maxRetries ?? 3,
+        idempotent: true,
       },
-      this.config.maxRetries || 3,
     );
-
-    return response;
   }
 
   public async simulatePayment(params: C2BSimulateRequest): Promise<C2BSimulateResponse> {
@@ -64,38 +55,27 @@ export class C2BService {
 
     const { amount, phone, billRefNumber, commandId } = params;
 
-    
+    validateAmount(amount);
     const formattedPhone = formatPhoneNumber(phone);
 
-    
-    validateAmount(amount);
-
-    
     const requestBody = {
       ShortCode: this.config.shortcode,
       CommandID: commandId || 'CustomerPayBillOnline',
-      Amount: Math.round(amount),
+      Amount: amount,
       Msisdn: formattedPhone,
       BillRefNumber: billRefNumber || 'TestPayment',
     };
 
-    
-    const token = await this.tokenManager.getToken();
-
-    
-    const response = await executeWithRetry(
-      async () => {
-        const res = await this.httpClient.post<C2BSimulateResponse>(
-          '/mpesa/c2b/v1/simulate',
-          requestBody,
-          addAuthHeader({}, token),
-        );
-        return res.data;
+    return authenticatedPost<C2BSimulateResponse>(
+      this.httpClient,
+      this.tokenManager,
+      '/mpesa/c2b/v1/simulate',
+      requestBody,
+      {
+        maxRetries: this.config.maxRetries ?? 3,
+        idempotent: true,
       },
-      this.config.maxRetries || 3,
     );
-
-    return response;
   }
 
   private validateRegisterParams(params: C2BRegisterRequest): void {
@@ -111,7 +91,7 @@ export class C2BService {
   }
 
   private validateSimulateParams(params: C2BSimulateRequest): void {
-    if (!params.amount) {
+    if (params.amount === undefined || params.amount === null) {
       throw new ValidationError('Amount is required');
     }
     if (!params.phone) {

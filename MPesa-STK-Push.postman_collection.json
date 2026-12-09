@@ -1,0 +1,269 @@
+{
+  "info": {
+    "name": "MPesa STK Push - Production",
+    "description": "Collection for testing MPesa STK Push (CustomerBuyGoodsOnline) on production.",
+    "_postman_id": "mpesa-stk-push-collection",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "https://api.safaricom.co.ke",
+      "type": "string"
+    },
+    {
+      "key": "consumer_key",
+      "value": "<YOUR_CONSUMER_KEY>",
+      "type": "string"
+    },
+    {
+      "key": "consumer_secret",
+      "value": "<YOUR_CONSUMER_SECRET>",
+      "type": "string"
+    },
+    {
+      "key": "shortcode",
+      "value": "<YOUR_SHORTCODE>",
+      "type": "string"
+    },
+    {
+      "key": "till_number",
+      "value": "<YOUR_TILL_NUMBER>",
+      "type": "string"
+    },
+    {
+      "key": "passkey",
+      "value": "<YOUR_PASSKEY>",
+      "type": "string"
+    },
+    {
+      "key": "access_token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "timestamp",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Get OAuth Token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const response = pm.response.json();",
+              "if (response.access_token) {",
+              "  pm.collectionVariables.set('access_token', response.access_token);",
+              "  console.log('Token saved:', response.access_token.substring(0, 20) + '...');",
+              "  pm.test('Token generated successfully', () => {",
+              "    pm.expect(response.access_token).to.be.a('string');",
+              "  });",
+              "} else {",
+              "  pm.test('Token generation failed', () => { pm.expect.fail('No access_token in response'); });",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "auth": {
+          "type": "basic",
+          "basic": [
+            {
+              "key": "username",
+              "value": "{{consumer_key}}",
+              "type": "string"
+            },
+            {
+              "key": "password",
+              "value": "{{consumer_secret}}",
+              "type": "string"
+            }
+          ]
+        },
+        "url": {
+          "raw": "{{base_url}}/oauth/v1/generate?grant_type=client_credentials",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "oauth",
+            "v1",
+            "generate"
+          ],
+          "query": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials"
+            }
+          ]
+        },
+        "description": "Generates an OAuth access token using your consumer key and secret. The token is automatically saved to the collection variable 'access_token'."
+      }
+    },
+    {
+      "name": "2. STK Push",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const shortcode = pm.collectionVariables.get('shortcode');",
+              "const passkey = pm.collectionVariables.get('passkey');",
+              "const now = new Date();",
+              "const timestamp = now.getFullYear().toString()",
+              "  + String(now.getMonth() + 1).padStart(2, '0')",
+              "  + String(now.getDate()).padStart(2, '0')",
+              "  + String(now.getHours()).padStart(2, '0')",
+              "  + String(now.getMinutes()).padStart(2, '0')",
+              "  + String(now.getSeconds()).padStart(2, '0');",
+              "const password = btoa(shortcode + passkey + timestamp);",
+              "pm.collectionVariables.set('timestamp', timestamp);",
+              "pm.collectionVariables.set('password', password);",
+              "console.log('Timestamp:', timestamp);",
+              "console.log('Password generated successfully');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const response = pm.response.json();",
+              "pm.test('STK Push accepted', () => {",
+              "  pm.expect(response.ResponseCode).to.equal('0');",
+              "});",
+              "if (response.CheckoutRequestID) {",
+              "  pm.collectionVariables.set('checkout_request_id', response.CheckoutRequestID);",
+              "  console.log('CheckoutRequestID saved:', response.CheckoutRequestID);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"BusinessShortCode\": \"{{shortcode}}\",\n  \"Password\": \"{{password}}\",\n  \"Timestamp\": \"{{timestamp}}\",\n  \"TransactionType\": \"CustomerBuyGoodsOnline\",\n  \"Amount\": 1,\n  \"PartyA\": \"254708374149\",\n  \"PartyB\": \"{{till_number}}\",\n  \"PhoneNumber\": \"254708374149\",\n  \"CallBackURL\": \"https://example.com/callback\",\n  \"AccountReference\": \"TestPayment\",\n  \"TransactionDesc\": \"Testing MPesa SDK\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/mpesa/stkpush/v1/processrequest",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "mpesa",
+            "stkpush",
+            "v1",
+            "processrequest"
+          ]
+        },
+        "description": "Initiates an STK Push (CustomerBuyGoodsOnline). The Password and Timestamp are auto-generated in the Pre-request Script. The CheckoutRequestID is automatically saved for use in the STK Query request."
+      }
+    },
+    {
+      "name": "3. STK Query",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const shortcode = pm.collectionVariables.get('shortcode');",
+              "const passkey = pm.collectionVariables.get('passkey');",
+              "const now = new Date();",
+              "const timestamp = now.getFullYear().toString()",
+              "  + String(now.getMonth() + 1).padStart(2, '0')",
+              "  + String(now.getDate()).padStart(2, '0')",
+              "  + String(now.getHours()).padStart(2, '0')",
+              "  + String(now.getMinutes()).padStart(2, '0')",
+              "  + String(now.getSeconds()).padStart(2, '0');",
+              "const password = btoa(shortcode + passkey + timestamp);",
+              "pm.collectionVariables.set('timestamp', timestamp);",
+              "pm.collectionVariables.set('password', password);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const response = pm.response.json();",
+              "pm.test('STK Query successful', () => {",
+              "  pm.expect(response.ResponseCode).to.equal('0');",
+              "});",
+              "console.log('Result Code:', response.ResultCode);",
+              "console.log('Result Description:', response.ResultDesc);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{access_token}}"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"BusinessShortCode\": \"{{shortcode}}\",\n  \"Password\": \"{{password}}\",\n  \"Timestamp\": \"{{timestamp}}\",\n  \"CheckoutRequestID\": \"{{checkout_request_id}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/mpesa/stkpushquery/v1/query",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "mpesa",
+            "stkpushquery",
+            "v1",
+            "query"
+          ]
+        },
+        "description": "Queries the status of an STK Push request using the CheckoutRequestID saved from the STK Push request."
+      }
+    }
+  ]
+}

@@ -11,17 +11,29 @@ dotenv.config();
 const program = new Command();
 
 // Load package.json for version
-const packageJson = JSON.parse(
-  readFileSync(resolve(__dirname, '../package.json'), 'utf-8')
-);
+const packageJson = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf-8'));
 
 program
   .name('mpesa-cli')
   .description('Adams MPesa SDK CLI - Test and interact with MPesa API from command line')
   .version(packageJson.version);
 
+function parsePositiveIntegerAmount(raw: string): number {
+  const trimmed = String(raw ?? '').trim();
+  if (!/^\d+$/.test(trimmed)) {
+    console.error(`❌ Error: Invalid amount "${raw}". Amount must be a positive whole number.`);
+    process.exit(1);
+  }
+  const parsed = parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    console.error(`❌ Error: Invalid amount "${raw}". Amount must be greater than 0.`);
+    process.exit(1);
+  }
+  return parsed;
+}
+
 // Initialize MPesa instance
-function getMpesaInstance() {
+function getMpesaInstance(): Mpesa {
   const consumerKey = process.env.MPESA_CONSUMER_KEY;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const shortcode = process.env.MPESA_SHORTCODE;
@@ -30,17 +42,24 @@ function getMpesaInstance() {
   // Validate required config
   if (!consumerKey || !consumerSecret || !shortcode || !passkey) {
     console.error('❌ Error: Missing required environment variables');
-    console.error('Please set: MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY');
+    console.error(
+      'Please set: MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY',
+    );
     console.error('You can create a .env file in your current directory');
     process.exit(1);
   }
 
   return new Mpesa({
-    consumerKey,
-    consumerSecret,
+    cKey: consumerKey,
+    cSecret: consumerSecret,
     shortcode,
     passkey,
-    environment: (process.env.MPESA_ENVIRONMENT || 'sandbox') as 'sandbox' | 'production',
+    env: (process.env.MPESA_ENVIRONMENT || 'sandbox') as 'sandbox' | 'production',
+    initiatorName: process.env.MPESA_INITIATOR_NAME,
+    securityCredential: process.env.MPESA_SECURITY_CREDENTIAL,
+    callbackUrl: process.env.MPESA_CALLBACK_URL,
+    resultUrl: process.env.MPESA_RESULT_URL,
+    timeoutUrl: process.env.MPESA_TIMEOUT_URL,
   });
 }
 
@@ -56,11 +75,12 @@ program
   .action(async (options) => {
     try {
       const mpesa = getMpesaInstance();
-      
+      const amount = parsePositiveIntegerAmount(options.amount);
+
       console.log('🚀 Initiating STK Push...\n');
-      
+
       const response = await mpesa.stkPush({
-        amount: parseInt(options.amount),
+        amount,
         phone: options.phone,
         accountReference: options.reference,
         transactionDesc: options.description,
@@ -74,9 +94,9 @@ program
       console.log('  Response Code:', response.ResponseCode);
       console.log('  Customer Message:', response.CustomerMessage);
       console.log('\n💡 Tip: Use "mpesa-cli stk-query" to check payment status');
-      
-    } catch (error: any) {
-      console.error('❌ Error:', error.message);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('❌ Error:', message);
       process.exit(1);
     }
   });
@@ -89,9 +109,9 @@ program
   .action(async (options) => {
     try {
       const mpesa = getMpesaInstance();
-      
+
       console.log('🔍 Querying STK Push status...\n');
-      
+
       const response = await mpesa.stkQuery({
         checkoutRequestId: options.id,
       });
@@ -107,9 +127,9 @@ program
       } else {
         console.log('\n❌ Payment failed or was cancelled');
       }
-      
-    } catch (error: any) {
-      console.error('❌ Error:', error.message);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('❌ Error:', message);
       process.exit(1);
     }
   });
@@ -124,12 +144,12 @@ program
   .action(async (options) => {
     try {
       const mpesa = getMpesaInstance();
-      
+
       console.log('📝 Registering C2B URLs...\n');
-      
+
       const response = await mpesa.c2bRegister({
-        validationUrl: options.validation || process.env.MPESA_VALIDATION_URL,
-        confirmationUrl: options.confirmation || process.env.MPESA_CONFIRMATION_URL,
+        validationUrl: options.validation || process.env.MPESA_VALIDATION_URL || '',
+        confirmationUrl: options.confirmation || process.env.MPESA_CONFIRMATION_URL || '',
         responseType: options.responseType as 'Completed' | 'Cancelled',
       });
 
@@ -138,9 +158,9 @@ program
       console.log('  Originator Conversation ID:', response.OriginatorCoversationID);
       console.log('  Response Code:', response.ResponseCode);
       console.log('  Response Description:', response.ResponseDescription);
-      
-    } catch (error: any) {
-      console.error('❌ Error:', error.message);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('❌ Error:', message);
       process.exit(1);
     }
   });
@@ -151,17 +171,22 @@ program
   .description('Send B2C payment (Business to Customer)')
   .requiredOption('-p, --phone <number>', 'Phone number (254XXXXXXXXX)')
   .requiredOption('-a, --amount <number>', 'Amount to send')
-  .option('-t, --type <commandId>', 'Command ID (BusinessPayment/SalaryPayment/PromotionPayment)', 'BusinessPayment')
+  .option(
+    '-t, --type <commandId>',
+    'Command ID (BusinessPayment/SalaryPayment/PromotionPayment)',
+    'BusinessPayment',
+  )
   .option('-o, --occasion <text>', 'Occasion')
   .option('-r, --remarks <text>', 'Remarks', 'B2C Payment via CLI')
   .action(async (options) => {
     try {
       const mpesa = getMpesaInstance();
-      
+      const amount = parsePositiveIntegerAmount(options.amount);
+
       console.log('💸 Initiating B2C Payment...\n');
-      
+
       const response = await mpesa.b2c({
-        amount: parseInt(options.amount),
+        amount,
         phone: options.phone,
         commandId: options.type as 'BusinessPayment' | 'SalaryPayment' | 'PromotionPayment',
         occasion: options.occasion || 'Payment',
@@ -176,9 +201,9 @@ program
       console.log('  Originator Conversation ID:', response.OriginatorConversationID);
       console.log('  Response Code:', response.ResponseCode);
       console.log('  Response Description:', response.ResponseDescription);
-      
-    } catch (error: any) {
-      console.error('❌ Error:', error.message);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('❌ Error:', message);
       process.exit(1);
     }
   });
@@ -190,9 +215,9 @@ program
   .action(async () => {
     try {
       const mpesa = getMpesaInstance();
-      
+
       console.log('🔑 Generating access token...\n');
-      
+
       const token = await mpesa.getAccessToken();
       const expiry = mpesa.getTokenExpiry();
 
@@ -201,9 +226,9 @@ program
       console.log('  Token:', token.substring(0, 20) + '...');
       console.log('  Expires At:', expiry ? new Date(expiry).toLocaleString() : 'Unknown');
       console.log('\n💡 Token is cached and will be reused for subsequent requests');
-      
-    } catch (error: any) {
-      console.error('❌ Error:', error.message);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error('❌ Error:', message);
       process.exit(1);
     }
   });

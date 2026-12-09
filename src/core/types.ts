@@ -1,16 +1,22 @@
+import { TokenStorage } from './token-storage';
+
 export type MpesaEnvironment = 'sandbox' | 'production';
 
 export interface MpesaConfig {
-  consumerKey: string;
-  consumerSecret: string;
+  cKey: string;
+  cSecret: string;
   shortcode: string;
   passkey: string;
-  environment: MpesaEnvironment;
+  env: MpesaEnvironment;
   initiatorName?: string;
   securityCredential?: string;
   autoRefreshToken?: boolean;
   maxRetries?: number;
   timeout?: number;
+  tokenStorage?: TokenStorage;
+  callbackUrl?: string;
+  resultUrl?: string;
+  timeoutUrl?: string;
 }
 
 export interface TokenResponse {
@@ -29,6 +35,9 @@ export interface StkPushRequest {
   accountReference: string;
   transactionDesc?: string;
   callbackUrl?: string;
+  tillNumber?: string;
+  transactionType?: 'CustomerPayBillOnline' | 'CustomerBuyGoodsOnline';
+  partyB?: string;
 }
 
 export interface StkPushResponse {
@@ -46,6 +55,7 @@ export interface StkQueryRequest {
 export interface StkQueryResponse {
   ResponseCode: string;
   ResponseDescription: string;
+
   MerchantRequestID: string;
   CheckoutRequestID: string;
   ResultCode: string;
@@ -57,6 +67,7 @@ export interface C2BRegisterRequest {
   confirmationUrl: string;
   responseType?: 'Completed' | 'Cancelled';
   shortcode?: string;
+  apiVersion?: 'v1' | 'v2';
 }
 
 export interface C2BRegisterResponse {
@@ -86,6 +97,7 @@ export interface B2CRequest {
   remarks?: string;
   resultUrl?: string;
   timeoutUrl?: string;
+  originatorConversationId?: string;
 }
 
 export interface B2CResponse {

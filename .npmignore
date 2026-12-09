@@ -4,37 +4,48 @@ test/
 tests/
 __tests__/
 
-# Build files
+# Build & config files
 *.ts
 !*.d.ts
 tsconfig.json
+tsconfig.esm.json
 build.js
+build-cli.js
 
-# Development files
+# Development & tooling files
 .env
 .env.*
 !.env.example
 examples/
+dashboard/
 node_modules/
 coverage/
+changes.diff
+demo.http
+humanize.js
+strip-comments.js
+MPesa-STK-Push.postman_collection.json
 
 # Testing
 jest.config.js
 *.test.ts
 *.spec.ts
 test-*.ts
+test-*.mjs
 
-# Documentation (keep README.md)
+# Documentation (keep README.md and CHANGELOG.md)
 QUICKSTART.md
+ADVANCED_FEATURES.md
 PROJECT_SUMMARY.md
 README_NEW.md
 
-# Version control
+# Version control & CI
 .git/
 .gitignore
 .github/
 
-# IDE
+# IDE & Agents
+.agents/
 .vscode/
 .idea/
 *.swp
@@ -52,5 +63,6 @@ npm-debug.log*
 
 # Other
 .prettierrc
+.prettierrc.js
 .eslintrc.js
 .eslintignore

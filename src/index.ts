@@ -14,19 +14,15 @@ import {
   TransactionStatusRequest,
   TransactionStatusResponse,
 } from './core/types';
+
 import { createHttpClient } from './core/client';
+
 import { createTokenManager, TokenManager } from './core/token';
 import { createStkService, StkService } from './services/stk';
 import { createC2BService, C2BService } from './services/c2b';
 import { createB2CService, B2CService } from './services/b2c';
-import {
-  createTransactionStatusService,
-  TransactionStatusService,
-} from './services/status';
-import {
-  MissingConfigError,
-  InvalidEnvironmentError,
-} from './core/errors';
+import { createTransactionStatusService, TransactionStatusService } from './services/status';
+import { MissingConfigError, InvalidEnvironmentError } from './core/errors';
 import { isValidShortcode } from './core/utils';
 
 export class Mpesa {
@@ -97,7 +93,7 @@ export class Mpesa {
   }
 
   public clearTokenCache(): void {
-    this.tokenManager.clearCache();
+    void this.tokenManager.clearCache();
   }
 
   public getTokenExpiry(): number | null {
@@ -105,11 +101,11 @@ export class Mpesa {
   }
 
   private validateConfig(config: MpesaConfig): void {
-    if (!config.consumerKey) {
-      throw new MissingConfigError('consumerKey');
+    if (!config.cKey) {
+      throw new MissingConfigError('cKey');
     }
-    if (!config.consumerSecret) {
-      throw new MissingConfigError('consumerSecret');
+    if (!config.cSecret) {
+      throw new MissingConfigError('cSecret');
     }
     if (!config.shortcode) {
       throw new MissingConfigError('shortcode');
@@ -117,12 +113,12 @@ export class Mpesa {
     if (!config.passkey) {
       throw new MissingConfigError('passkey');
     }
-    if (!config.environment) {
-      throw new MissingConfigError('environment');
+    if (!config.env) {
+      throw new MissingConfigError('env');
     }
 
-    if (config.environment !== 'sandbox' && config.environment !== 'production') {
-      throw new InvalidEnvironmentError(config.environment);
+    if (config.env !== 'sandbox' && config.env !== 'production') {
+      throw new InvalidEnvironmentError(config.env);
     }
 
     if (!isValidShortcode(config.shortcode)) {
@@ -134,6 +130,7 @@ export class Mpesa {
 export * from './core/types';
 export * from './core/errors';
 export * from './core/utils';
+
 export * from './core/token-storage';
 export * from './middleware/callback';
 

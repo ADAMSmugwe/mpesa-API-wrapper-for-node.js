@@ -37,3 +37,10 @@ lerna-debug.log*
 # Temp files
 tmp/
 temp/
+
+# Local-only tooling & scratch files (not part of the SDK)
+dashboard/
+demo.http
+changes.diff
+humanize.js
+strip-comments.js

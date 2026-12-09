@@ -1,6 +1,8 @@
 import axios, { AxiosInstance, AxiosError, AxiosRequestConfig } from 'axios';
 import { MpesaConfig, MpesaEnvironment } from './types';
 import {
+  MpesaError,
+  MpesaAuthError,
   MpesaNetworkError,
   MpesaResponseError,
   TimeoutError,
@@ -13,13 +15,13 @@ const BASE_URLS = {
   production: 'https://api.safaricom.co.ke',
 } as const;
 
-export function getBaseUrl(environment: MpesaEnvironment): string {
-  return BASE_URLS[environment];
+export function getBaseUrl(env: MpesaEnvironment): string {
+  return BASE_URLS[env];
 }
 
 export function createHttpClient(config: MpesaConfig): AxiosInstance {
-  const baseURL = getBaseUrl(config.environment);
-  const timeout = config.timeout || 30000;
+  const baseURL = getBaseUrl(config.env);
+  const timeout = config.timeout ?? 30000;
 
   const instance = axios.create({
     baseURL,
@@ -31,19 +33,13 @@ export function createHttpClient(config: MpesaConfig): AxiosInstance {
   });
 
   instance.interceptors.request.use(
-    (requestConfig) => {
-      return requestConfig;
-    },
-    (error) => {
-      return Promise.reject(error);
-    },
+    (requestConfig) => requestConfig,
+    (error) => Promise.reject(error),
   );
 
   instance.interceptors.response.use(
     (response) => response,
-    (error: AxiosError) => {
-      return Promise.reject(transformAxiosError(error));
-    },
+    (error: AxiosError) => Promise.reject(transformAxiosError(error)),
   );
 
   return instance;
@@ -55,24 +51,24 @@ function transformAxiosError(error: AxiosError): Error {
   }
 
   if (!error.response) {
-    return new MpesaNetworkError(
-      error.message || 'Network error occurred',
-      error.toJSON(),
-    );
+    const details = typeof error.toJSON === 'function' ? error.toJSON() : undefined;
+    return new MpesaNetworkError(error.message || 'Network error occurred', details);
   }
 
   const { status, data } = error.response;
-  const responseData = data as any;
+  const responseData = (data ?? {}) as Record<string, unknown>;
 
   const errorMessage =
-    responseData?.errorMessage ||
-    responseData?.ResponseDescription ||
-    responseData?.message ||
+    (typeof responseData.errorMessage === 'string' && responseData.errorMessage) ||
+    (typeof responseData.ResponseDescription === 'string' && responseData.ResponseDescription) ||
+    (typeof responseData.message === 'string' && responseData.message) ||
     error.message ||
     'Unknown error occurred';
 
   const responseCode =
-    responseData?.errorCode || responseData?.ResponseCode || String(status);
+    (typeof responseData.errorCode === 'string' && responseData.errorCode) ||
+    (typeof responseData.ResponseCode === 'string' && responseData.ResponseCode) ||
+    String(status);
 
   return new MpesaResponseError(errorMessage, responseCode, status, responseData);
 }
@@ -84,23 +80,46 @@ const DEFAULT_RETRY_CONFIG = {
   backoffMultiplier: 2,
 };
 
+export interface RetryOptions {
+  idempotent?: boolean;
+}
+
 export async function executeWithRetry<T>(
   requestFn: () => Promise<T>,
   maxRetries: number = DEFAULT_RETRY_CONFIG.maxRetries,
+  options: RetryOptions = {},
 ): Promise<T> {
+  const idempotent = options.idempotent ?? true;
+  let lastError: unknown;
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await requestFn();
     } catch (error) {
-      if (
-        error instanceof MpesaResponseError &&
+      lastError = error;
+
+      if (error instanceof MpesaAuthError) {
+        throw error;
+      }
+
+      if (error instanceof TimeoutError || error instanceof MpesaNetworkError) {
+        if (!idempotent) {
+          throw error;
+        }
+      } else if (error instanceof MpesaResponseError) {
+        if (!shouldRetry(error.statusCode)) {
+          throw error;
+        }
+      } else if (
+        error instanceof MpesaError &&
+        error.statusCode !== undefined &&
         !shouldRetry(error.statusCode)
       ) {
         throw error;
       }
 
       if (attempt === maxRetries) {
-        throw new MaxRetriesExceededError(maxRetries + 1);
+        throw new MaxRetriesExceededError(maxRetries + 1, lastError);
       }
 
       const delay = calculateBackoff(
@@ -114,27 +133,22 @@ export async function executeWithRetry<T>(
     }
   }
 
-  throw new MaxRetriesExceededError(maxRetries + 1);
+  throw new MaxRetriesExceededError(maxRetries + 1, lastError);
 }
 
 function shouldRetry(statusCode?: number): boolean {
-  if (!statusCode) return true;
+  if (statusCode === undefined) {
+    return true;
+  }
 
   if (statusCode >= 500 || statusCode === 429) {
     return true;
   }
 
-  if (statusCode >= 400 && statusCode < 500) {
-    return false;
-  }
-
-  return true;
+  return false;
 }
 
-export function addAuthHeader(
-  config: AxiosRequestConfig,
-  token: string,
-): AxiosRequestConfig {
+export function addAuthHeader(config: AxiosRequestConfig, token: string): AxiosRequestConfig {
   return {
     ...config,
     headers: {
@@ -142,4 +156,47 @@ export function addAuthHeader(
       Authorization: `Bearer ${token}`,
     },
   };
+}
+
+export interface TokenProvider {
+  getToken(): Promise<string>;
+  clearCache(): Promise<void> | void;
+  refreshToken(): Promise<string>;
+}
+
+export interface AuthenticatedPostOptions {
+  maxRetries?: number;
+  idempotent?: boolean;
+}
+
+export async function authenticatedPost<T>(
+  httpClient: AxiosInstance,
+  tokenManager: TokenProvider,
+  url: string,
+  data: unknown,
+  options: AuthenticatedPostOptions = {},
+): Promise<T> {
+  let token = await tokenManager.getToken();
+  let hasRefreshedOn401 = false;
+  const maxRetries = options.maxRetries ?? DEFAULT_RETRY_CONFIG.maxRetries;
+
+  return executeWithRetry(
+    async () => {
+      try {
+        const res = await httpClient.post<T>(url, data, addAuthHeader({}, token));
+        return res.data;
+      } catch (error) {
+        if (error instanceof MpesaResponseError && error.statusCode === 401 && !hasRefreshedOn401) {
+          hasRefreshedOn401 = true;
+          await tokenManager.clearCache();
+          token = await tokenManager.refreshToken();
+          const retryRes = await httpClient.post<T>(url, data, addAuthHeader({}, token));
+          return retryRes.data;
+        }
+        throw error;
+      }
+    },
+    maxRetries,
+    { idempotent: options.idempotent ?? true },
+  );
 }

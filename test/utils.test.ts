@@ -2,21 +2,28 @@
  * Tests for utility functions
  */
 
+import * as crypto from 'crypto';
 import {
   formatPhoneNumber,
   validateAmount,
   validateUrl,
   generateTimestamp,
   generatePassword,
+  generateSecurityCredential,
   calculateBackoff,
   sanitizeForLogging,
   isValidShortcode,
   parseCallbackMetadata,
+  validateKenyanPhoneNumber,
+  validateRequiredFields,
+  validatePositiveAmount,
+  validateShortcode,
 } from '../src/core/utils';
 import {
   InvalidPhoneNumberError,
   InvalidAmountError,
   InvalidUrlError,
+  ValidationError,
 } from '../src/core/errors';
 
 describe('Utils - formatPhoneNumber', () => {
@@ -28,8 +35,13 @@ describe('Utils - formatPhoneNumber', () => {
     expect(formatPhoneNumber('712345678')).toBe('254712345678');
   });
 
+  it('should format phone number starting with 1', () => {
+    expect(formatPhoneNumber('112345678')).toBe('254112345678');
+  });
+
   it('should format phone number starting with +254', () => {
     expect(formatPhoneNumber('+254712345678')).toBe('254712345678');
+    expect(formatPhoneNumber('+254112345678')).toBe('254112345678');
   });
 
   it('should accept phone number already in correct format', () => {
@@ -54,15 +66,16 @@ describe('Utils - formatPhoneNumber', () => {
 });
 
 describe('Utils - validateAmount', () => {
-  it('should accept valid amounts', () => {
+  it('should accept valid integer amounts >= 1', () => {
     expect(() => validateAmount(100)).not.toThrow();
     expect(() => validateAmount(1)).not.toThrow();
-    expect(() => validateAmount(0.01)).not.toThrow();
   });
 
-  it('should throw error for invalid amounts', () => {
+  it('should throw InvalidAmountError for invalid or decimal amounts', () => {
     expect(() => validateAmount(0)).toThrow(InvalidAmountError);
     expect(() => validateAmount(-10)).toThrow(InvalidAmountError);
+    expect(() => validateAmount(0.01)).toThrow(InvalidAmountError);
+    expect(() => validateAmount(10.5)).toThrow(InvalidAmountError);
     expect(() => validateAmount(NaN)).toThrow(InvalidAmountError);
     expect(() => validateAmount(Infinity)).toThrow(InvalidAmountError);
   });
@@ -71,9 +84,7 @@ describe('Utils - validateAmount', () => {
 describe('Utils - validateUrl', () => {
   it('should accept valid HTTPS URLs', () => {
     expect(() => validateUrl('https://example.com', 'testUrl')).not.toThrow();
-    expect(() =>
-      validateUrl('https://example.com/path/to/callback', 'testUrl'),
-    ).not.toThrow();
+    expect(() => validateUrl('https://example.com/path/to/callback', 'testUrl')).not.toThrow();
   });
 
   it('should throw error for HTTP URLs', () => {
@@ -87,9 +98,14 @@ describe('Utils - validateUrl', () => {
 });
 
 describe('Utils - generateTimestamp', () => {
-  it('should generate timestamp in correct format', () => {
-    const timestamp = generateTimestamp(new Date('2024-01-15T10:30:45'));
+  it('should generate timestamp in Africa/Nairobi (UTC+3) regardless of local timezone', () => {
+    const timestamp = generateTimestamp(new Date('2024-01-15T07:30:45Z'));
     expect(timestamp).toBe('20240115103045');
+  });
+
+  it('should roll over day boundary in EAT (UTC+3)', () => {
+    const timestamp = generateTimestamp(new Date('2024-01-15T22:30:45Z'));
+    expect(timestamp).toBe('20240116013045');
   });
 
   it('should use current time when no date provided', () => {
@@ -97,8 +113,8 @@ describe('Utils - generateTimestamp', () => {
     expect(timestamp).toMatch(/^\d{14}$/);
   });
 
-  it('should pad single digits correctly', () => {
-    const timestamp = generateTimestamp(new Date('2024-01-05T08:05:09'));
+  it('should pad single digits correctly in EAT', () => {
+    const timestamp = generateTimestamp(new Date('2024-01-05T05:05:09Z'));
     expect(timestamp).toBe('20240105080509');
   });
 });
@@ -113,6 +129,31 @@ describe('Utils - generatePassword', () => {
     const expected = Buffer.from(shortcode + passkey + timestamp).toString('base64');
 
     expect(password).toBe(expected);
+  });
+});
+
+describe('Utils - generateSecurityCredential', () => {
+  const { publicKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+
+  it('should encrypt initiator password with RSA public key certificate', () => {
+    const password = 'SafaricomInitiatorPassword!';
+    const encrypted1 = generateSecurityCredential(password, publicKey);
+    const encrypted2 = generateSecurityCredential(password, publicKey);
+
+    expect(typeof encrypted1).toBe('string');
+    expect(encrypted1).not.toBe(Buffer.from(password).toString('base64'));
+    expect(Buffer.from(encrypted1, 'base64').length).toBe(256);
+    expect(encrypted1).not.toBe(encrypted2);
+  });
+
+  it('should throw ValidationError for missing inputs or invalid PEM', () => {
+    expect(() => generateSecurityCredential('', publicKey)).toThrow(ValidationError);
+    expect(() => generateSecurityCredential('secret', '')).toThrow(ValidationError);
+    expect(() => generateSecurityCredential('secret', 'not-a-valid-pem')).toThrow(ValidationError);
   });
 });
 
@@ -136,28 +177,51 @@ describe('Utils - calculateBackoff', () => {
 });
 
 describe('Utils - sanitizeForLogging', () => {
-  it('should redact sensitive fields', () => {
+  it('should redact all sensitive fields', () => {
     const data = {
       username: 'testuser',
       password: 'secret123',
-      consumerKey: 'key123',
+      passkey: 'pk',
+      cKey: 'key123',
+      cSecret: 'sec123',
+      consumerKey: 'ck',
+      consumerSecret: 'cs',
+      access_token: 'tok',
+      token: 'bearer',
+      secret: 's',
+      authorization: 'Bearer xyz',
+      securityCredential: 'cred',
+      initiatorPassword: 'init',
+      privateKey: 'priv',
       amount: 100,
     };
 
     const sanitized = sanitizeForLogging(data);
 
     expect(sanitized.username).toBe('testuser');
-    expect(sanitized.password).toBe('***REDACTED***');
-    expect(sanitized.consumerKey).toBe('***REDACTED***');
     expect(sanitized.amount).toBe(100);
+    expect(sanitized.password).toBe('***REDACTED***');
+    expect(sanitized.passkey).toBe('***REDACTED***');
+    expect(sanitized.cKey).toBe('***REDACTED***');
+    expect(sanitized.cSecret).toBe('***REDACTED***');
+    expect(sanitized.consumerKey).toBe('***REDACTED***');
+    expect(sanitized.consumerSecret).toBe('***REDACTED***');
+    expect(sanitized.access_token).toBe('***REDACTED***');
+    expect(sanitized.token).toBe('***REDACTED***');
+    expect(sanitized.secret).toBe('***REDACTED***');
+    expect(sanitized.authorization).toBe('***REDACTED***');
+    expect(sanitized.securityCredential).toBe('***REDACTED***');
+    expect(sanitized.initiatorPassword).toBe('***REDACTED***');
+    expect(sanitized.privateKey).toBe('***REDACTED***');
   });
 
-  it('should handle nested objects', () => {
+  it('should handle nested objects and arrays of objects', () => {
     const data = {
       user: {
         name: 'John',
         password: 'secret',
       },
+      items: [{ authorization: 'Bearer abc', id: 1 }],
       apiKey: 'key123',
     };
 
@@ -165,10 +229,26 @@ describe('Utils - sanitizeForLogging', () => {
 
     expect(sanitized.user.name).toBe('John');
     expect(sanitized.user.password).toBe('***REDACTED***');
+    expect(sanitized.items[0].authorization).toBe('***REDACTED***');
+    expect(sanitized.items[0].id).toBe(1);
+  });
+
+  it('should safely handle circular references', () => {
+    const circular: Record<string, unknown> = {
+      name: 'node',
+      token: 'secret-token',
+    };
+    circular.self = circular;
+
+    const sanitized = sanitizeForLogging(circular);
+
+    expect(sanitized.name).toBe('node');
+    expect(sanitized.token).toBe('***REDACTED***');
+    expect(sanitized.self).toBe('[Circular]');
   });
 });
 
-describe('Utils - isValidShortcode', () => {
+describe('Utils - validators & helpers', () => {
   it('should accept valid shortcodes', () => {
     expect(isValidShortcode('174379')).toBe(true);
     expect(isValidShortcode('12345')).toBe(true);
@@ -179,6 +259,29 @@ describe('Utils - isValidShortcode', () => {
     expect(isValidShortcode('1234')).toBe(false);
     expect(isValidShortcode('12345678')).toBe(false);
     expect(isValidShortcode('abc123')).toBe(false);
+  });
+
+  it('should validate Kenyan phone numbers', () => {
+    expect(validateKenyanPhoneNumber('254712345678')).toBe(true);
+    expect(validateKenyanPhoneNumber('254112345678')).toBe(true);
+    expect(validateKenyanPhoneNumber('0712345678')).toBe(false);
+  });
+
+  it('should throw ValidationError for missing required fields', () => {
+    expect(() => validateRequiredFields({ a: 'ok', b: '' }, ['a', 'b'])).toThrow(ValidationError);
+    expect(() => validateRequiredFields({ a: 'ok', b: 'yes' }, ['a', 'b'])).not.toThrow();
+  });
+
+  it('should validate positive integer amounts', () => {
+    expect(() => validatePositiveAmount(100)).not.toThrow();
+    expect(() => validatePositiveAmount(0)).toThrow(InvalidAmountError);
+    expect(() => validatePositiveAmount(10.5)).toThrow(InvalidAmountError);
+  });
+
+  it('should validate shortcode with ValidationError', () => {
+    expect(() => validateShortcode('174379')).not.toThrow();
+    expect(() => validateShortcode('')).toThrow(ValidationError);
+    expect(() => validateShortcode('123')).toThrow(ValidationError);
   });
 });
 
