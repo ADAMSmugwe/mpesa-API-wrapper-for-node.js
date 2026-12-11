@@ -17,8 +17,8 @@
     "bin/cli.js"
   ],
   "bin": {
-    "daraja": "./bin/cli.js",
-    "mpesa-cli": "./bin/cli.js"
+    "daraja": "bin/cli.js",
+    "mpesa-cli": "bin/cli.js"
   },
   "scripts": {
     "prebuild": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
