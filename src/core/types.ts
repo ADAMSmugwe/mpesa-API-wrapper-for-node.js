@@ -150,6 +150,100 @@ export interface TransactionStatusResponse {
   ResponseDescription: string;
 }
 
+/**
+ * Daraja identifier type:
+ * - `'1'`: MSISDN
+ * - `'2'`: Till Number
+ * - `'4'`: Organization Shortcode (PayBill)
+ */
+export type IdentifierType = '1' | '2' | '4';
+
+export interface AccountBalanceRequest {
+  partyA?: string;
+  identifierType?: IdentifierType;
+  remarks?: string;
+  resultUrl?: string;
+  timeoutUrl?: string;
+}
+
+export interface AccountBalanceResponse {
+  OriginatorConversationID: string;
+  ConversationID: string;
+  ResponseCode: string;
+  ResponseDescription: string;
+}
+
+export interface ReversalRequest {
+  transactionId: string;
+  amount: number;
+  receiverParty?: string;
+  receiverIdentifierType?: '1' | '2' | '4' | '11';
+  remarks?: string;
+  occasion?: string;
+  resultUrl?: string;
+  timeoutUrl?: string;
+}
+
+export interface ReversalResponse {
+  OriginatorConversationID: string;
+  ConversationID: string;
+  ResponseCode: string;
+  ResponseDescription: string;
+}
+
+export type B2BCommandId =
+  | 'BusinessPayBill'
+  | 'BusinessBuyGoods'
+  | 'DisburseFundsToBusiness'
+  | 'BusinessToBusinessTransfer'
+  | 'MerchantToMerchantTransfer';
+
+export interface B2BRequest {
+  amount: number;
+  partyB: string;
+  commandId?: B2BCommandId;
+  senderIdentifierType?: IdentifierType;
+  receiverIdentifierType?: IdentifierType;
+  accountReference?: string;
+  remarks?: string;
+  requester?: string;
+  resultUrl?: string;
+  timeoutUrl?: string;
+}
+
+export interface B2BResponse {
+  OriginatorConversationID: string;
+  ConversationID: string;
+  ResponseCode: string;
+  ResponseDescription: string;
+}
+
+/**
+ * Dynamic QR transaction code:
+ * - `'BG'`: Pay Merchant (Buy Goods)
+ * - `'WA'`: Withdraw Cash at Agent Till
+ * - `'PB'`: Paybill or Business number
+ * - `'SM'`: Send Money (Mobile number)
+ * - `'SB'`: Send to Business (Pochi La Biashara)
+ */
+export type QrTransactionCode = 'BG' | 'WA' | 'PB' | 'SM' | 'SB';
+
+export interface DynamicQrRequest {
+  merchantName: string;
+  refNo: string;
+  amount: number;
+  trxCode: QrTransactionCode;
+  cpi?: string;
+  size?: string;
+}
+
+export interface DynamicQrResponse {
+  ResponseCode: string;
+  RequestID: string;
+  ResponseDescription: string;
+  QRCode: string;
+}
+
 export interface MpesaApiResponse {
   ResponseCode?: string;
   ResponseDescription?: string;

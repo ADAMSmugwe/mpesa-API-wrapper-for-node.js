@@ -275,6 +275,137 @@ function createProgram(deps = {}) {
         log('  Validation URL:', env.MPESA_VALIDATION_URL || '✗ Not set');
         log('  Confirmation URL:', env.MPESA_CONFIRMATION_URL || '✗ Not set');
     });
+    // Account Balance Command
+    program
+        .command('balance')
+        .description('Query M-Pesa organization account balance')
+        .option('-s, --shortcode <shortcode>', 'PartyA shortcode (defaults to MPESA_SHORTCODE)')
+        .option('-i, --identifier-type <type>', 'Identifier type (1, 2, or 4)', '4')
+        .option('-r, --remarks <text>', 'Remarks', 'Account Balance Query via CLI')
+        .action(async (options) => {
+        try {
+            const mpesa = createMpesaFromEnv(env, MpesaClass);
+            log('💰 Querying Account Balance...\n');
+            const response = await mpesa.accountBalance({
+                partyA: options.shortcode,
+                identifierType: options.identifierType,
+                remarks: options.remarks,
+                resultUrl: env.MPESA_RESULT_URL,
+                timeoutUrl: env.MPESA_TIMEOUT_URL,
+            });
+            log('✅ Account Balance Query Initiated!\n');
+            log('📋 Details:');
+            log('  Conversation ID:', response.ConversationID);
+            log('  Originator Conversation ID:', response.OriginatorConversationID);
+            log('  Response Code:', response.ResponseCode);
+            log('  Response Description:', response.ResponseDescription);
+        }
+        catch (err) {
+            fail(err);
+        }
+    });
+    // Transaction Reversal Command
+    program
+        .command('reverse')
+        .description('Reverse an M-Pesa transaction')
+        .requiredOption('-t, --transaction <id>', 'M-Pesa Transaction ID')
+        .requiredOption('-a, --amount <number>', 'Transaction amount to reverse')
+        .option('-p, --receiver <party>', 'Receiver party (defaults to MPESA_SHORTCODE)')
+        .option('-r, --remarks <text>', 'Remarks', 'Transaction Reversal via CLI')
+        .option('-o, --occasion <text>', 'Occasion', 'Reversal')
+        .action(async (options) => {
+        try {
+            const amount = parsePositiveIntegerAmount(options.amount);
+            const mpesa = createMpesaFromEnv(env, MpesaClass);
+            log('↩️  Initiating Transaction Reversal...\n');
+            const response = await mpesa.reverseTransaction({
+                transactionId: options.transaction,
+                amount,
+                receiverParty: options.receiver,
+                remarks: options.remarks,
+                occasion: options.occasion,
+                resultUrl: env.MPESA_RESULT_URL,
+                timeoutUrl: env.MPESA_TIMEOUT_URL,
+            });
+            log('✅ Reversal Initiated!\n');
+            log('📋 Details:');
+            log('  Conversation ID:', response.ConversationID);
+            log('  Originator Conversation ID:', response.OriginatorConversationID);
+            log('  Response Code:', response.ResponseCode);
+            log('  Response Description:', response.ResponseDescription);
+        }
+        catch (err) {
+            fail(err);
+        }
+    });
+    // B2B Payment Command
+    program
+        .command('b2b')
+        .description('Send B2B payment (Business to Business)')
+        .requiredOption('-b, --party-b <shortcode>', 'Receiving business shortcode')
+        .requiredOption('-a, --amount <number>', 'Amount to send')
+        .option('-t, --type <commandId>', 'Command ID (BusinessPayBill/BusinessBuyGoods/DisburseFundsToBusiness/BusinessToBusinessTransfer/MerchantToMerchantTransfer)', 'BusinessPayBill')
+        .option('-f, --reference <text>', 'Account reference')
+        .option('-r, --remarks <text>', 'Remarks', 'B2B Payment via CLI')
+        .action(async (options) => {
+        try {
+            const amount = parsePositiveIntegerAmount(options.amount);
+            const mpesa = createMpesaFromEnv(env, MpesaClass);
+            log('🏢 Initiating B2B Payment...\n');
+            const response = await mpesa.b2b({
+                amount,
+                partyB: options.partyB,
+                commandId: options.type,
+                accountReference: options.reference,
+                remarks: options.remarks,
+                resultUrl: env.MPESA_RESULT_URL,
+                timeoutUrl: env.MPESA_TIMEOUT_URL,
+            });
+            log('✅ B2B Payment Initiated!\n');
+            log('📋 Details:');
+            log('  Conversation ID:', response.ConversationID);
+            log('  Originator Conversation ID:', response.OriginatorConversationID);
+            log('  Response Code:', response.ResponseCode);
+            log('  Response Description:', response.ResponseDescription);
+        }
+        catch (err) {
+            fail(err);
+        }
+    });
+    // Dynamic QR Command
+    program
+        .command('qr')
+        .description('Generate a Dynamic M-Pesa QR code')
+        .requiredOption('-m, --merchant <name>', 'Merchant name')
+        .requiredOption('-r, --ref <text>', 'Transaction reference number')
+        .requiredOption('-a, --amount <number>', 'Amount')
+        .option('-t, --trx-code <code>', 'Transaction code (BG/WA/PB/SM/SB)', 'PB')
+        .option('-c, --cpi <identifier>', 'Credit Party Identifier (defaults to MPESA_SHORTCODE)')
+        .option('-s, --size <pixels>', 'QR image size in pixels', '300')
+        .action(async (options) => {
+        try {
+            const amount = parsePositiveIntegerAmount(options.amount);
+            const mpesa = createMpesaFromEnv(env, MpesaClass);
+            log('📱 Generating Dynamic QR Code...\n');
+            const response = await mpesa.generateQr({
+                merchantName: options.merchant,
+                refNo: options.ref,
+                amount,
+                trxCode: options.trxCode,
+                cpi: options.cpi,
+                size: options.size,
+            });
+            log('✅ Dynamic QR Generated!\n');
+            log('📋 Details:');
+            log('  Request ID:', response.RequestID);
+            log('  Response Code:', response.ResponseCode);
+            log('  Response Description:', response.ResponseDescription);
+            log('  QR Code (Base64 length):', response.QRCode ? response.QRCode.length : 0);
+        }
+        catch (err) {
+            fail(err);
+        }
+    });
     return program;
 }
 if (require.main === module) {

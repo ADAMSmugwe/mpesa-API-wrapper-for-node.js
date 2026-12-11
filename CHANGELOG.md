@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-11
+
+### Added
+- **Account Balance Query (`accountBalance()`):** `AccountBalanceService` (`/mpesa/accountbalance/v1/query`), types (`AccountBalanceRequest`, `AccountBalanceResponse`, `IdentifierType`), CLI `balance` command, and unit tests (`test/account-balance.test.ts`).
+- **Transaction Reversal (`reverseTransaction()`):** `ReversalService` (`/mpesa/reversal/v1/request`, `idempotent: false` so ambiguous timeouts are never auto-retried), types (`ReversalRequest`, `ReversalResponse`), CLI `reverse` command, and unit tests (`test/reversal.test.ts`).
+- **Business to Business (`b2b()`):** `B2BService` (`/mpesa/b2b/v1/paymentrequest`, `idempotent: false`), types (`B2BRequest`, `B2BResponse`, `B2BCommandId`), CLI `b2b` command, and unit tests (`test/b2b.test.ts`).
+- **Dynamic QR Code (`generateQr()`):** `QrService` (`/mpesa/qrcode/v1/generate`), types (`DynamicQrRequest`, `DynamicQrResponse`, `QrTransactionCode`), CLI `qr` command, and unit tests (`test/qr.test.ts`).
+- Updated `README.md` **Supported & Roadmap Daraja APIs** table and examples.
+
 ## [2.0.1] - 2026-12-11
 
 ### Security
@@ -152,6 +161,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Callback/webhook handling guide
   - Testing guide
 
+[2.1.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.1.0
 [2.0.1]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.0.1
 [2.0.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.0.0
 [1.1.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v1.1.0

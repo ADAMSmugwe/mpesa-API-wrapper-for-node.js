@@ -42,10 +42,10 @@ Only install these if you use the corresponding optional integrations:
 | RSA Security Credential Encryption | ✅ Supported | `generateSecurityCredential(initiatorPassword, publicKeyCert)` |
 | CLI Tool | ✅ Supported | `mpesa-cli` |
 | BullMQ Webhook Queue (Optional) | ✅ Supported | `MpesaWebhookQueue`, `mpesaQueueMiddleware()` |
-| Account Balance Query | 🗺️ Roadmap | Planned |
-| Transaction Reversal | 🗺️ Roadmap | Planned |
-| Business to Business (B2B) | 🗺️ Roadmap | Planned |
-| Dynamic QR Code | 🗺️ Roadmap | Planned |
+| Account Balance Query | ✅ Supported | `accountBalance()` |
+| Transaction Reversal | ✅ Supported | `reverseTransaction()` |
+| Business to Business (B2B) | ✅ Supported | `b2b()` |
+| Dynamic QR Code | ✅ Supported | `generateQr()` |
 
 ---
 
@@ -121,6 +121,39 @@ await mpesa.c2bRegister({
   confirmationUrl: 'https://api.example.com/mpesa/confirmation',
   responseType: 'Completed',
 });
+```
+
+### Account Balance, Reversal, B2B & Dynamic QR
+
+```typescript
+// Account Balance Query
+await mpesa.accountBalance({
+  remarks: 'Daily reconciliation',
+});
+
+// Transaction Reversal (non-idempotent — never auto-retried on timeouts)
+await mpesa.reverseTransaction({
+  transactionId: 'OEI2AK4Q16',
+  amount: 500,
+  remarks: 'Refund customer',
+});
+
+// Business to Business (B2B) Transfer
+await mpesa.b2b({
+  amount: 2500,
+  partyB: '600111',
+  accountReference: 'INV-2026',
+  commandId: 'BusinessPayBill',
+});
+
+// Dynamic QR Code
+const qr = await mpesa.generateQr({
+  merchantName: 'Acme Store',
+  refNo: 'INV-100',
+  amount: 350,
+  trxCode: 'PB',
+});
+console.log(qr.QRCode);
 ```
 
 ---

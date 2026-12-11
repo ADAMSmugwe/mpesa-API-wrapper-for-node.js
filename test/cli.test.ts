@@ -99,6 +99,30 @@ describe('mpesa-cli', () => {
           ResponseCode: '0',
           ResponseDescription: 'Success',
         }),
+        accountBalance: jest.fn().mockResolvedValue({
+          ConversationID: 'conv_bal',
+          OriginatorConversationID: 'orig_bal',
+          ResponseCode: '0',
+          ResponseDescription: 'Success',
+        }),
+        reverseTransaction: jest.fn().mockResolvedValue({
+          ConversationID: 'conv_rev',
+          OriginatorConversationID: 'orig_rev',
+          ResponseCode: '0',
+          ResponseDescription: 'Success',
+        }),
+        b2b: jest.fn().mockResolvedValue({
+          ConversationID: 'conv_b2b',
+          OriginatorConversationID: 'orig_b2b',
+          ResponseCode: '0',
+          ResponseDescription: 'Success',
+        }),
+        generateQr: jest.fn().mockResolvedValue({
+          RequestID: 'qr_1',
+          ResponseCode: '00',
+          ResponseDescription: 'Success',
+          QRCode: 'abc123',
+        }),
         getAccessToken: jest.fn().mockResolvedValue('tok_1234567890123456789012345'),
         getTokenExpiry: jest.fn().mockReturnValue(Date.now() + 3600000),
       };
@@ -211,6 +235,73 @@ describe('mpesa-cli', () => {
 
       await program.parseAsync(['node', 'mpesa-cli', 'config']);
       expect(log).toHaveBeenCalledWith('  Shortcode:', '174379');
+    });
+
+    it('should run balance, reverse, b2b, and qr commands', async () => {
+      const { program, mockClient } = buildTestProgram();
+
+      await program.parseAsync(['node', 'mpesa-cli', 'balance']);
+      expect(mockClient.accountBalance).toHaveBeenCalledWith({
+        partyA: undefined,
+        identifierType: '4',
+        remarks: 'Account Balance Query via CLI',
+        resultUrl: 'https://example.com/res',
+        timeoutUrl: 'https://example.com/to',
+      });
+
+      await program.parseAsync(['node', 'mpesa-cli', 'reverse', '-t', 'OEI2AK4Q16', '-a', '250']);
+      expect(mockClient.reverseTransaction).toHaveBeenCalledWith({
+        transactionId: 'OEI2AK4Q16',
+        amount: 250,
+        receiverParty: undefined,
+        remarks: 'Transaction Reversal via CLI',
+        occasion: 'Reversal',
+        resultUrl: 'https://example.com/res',
+        timeoutUrl: 'https://example.com/to',
+      });
+
+      await program.parseAsync([
+        'node',
+        'mpesa-cli',
+        'b2b',
+        '-b',
+        '600111',
+        '-a',
+        '1500',
+        '-f',
+        'INV-B2B',
+      ]);
+      expect(mockClient.b2b).toHaveBeenCalledWith({
+        amount: 1500,
+        partyB: '600111',
+        commandId: 'BusinessPayBill',
+        accountReference: 'INV-B2B',
+        remarks: 'B2B Payment via CLI',
+        resultUrl: 'https://example.com/res',
+        timeoutUrl: 'https://example.com/to',
+      });
+
+      await program.parseAsync([
+        'node',
+        'mpesa-cli',
+        'qr',
+        '-m',
+        'Acme',
+        '-r',
+        'QR-1',
+        '-a',
+        '100',
+        '-t',
+        'PB',
+      ]);
+      expect(mockClient.generateQr).toHaveBeenCalledWith({
+        merchantName: 'Acme',
+        refNo: 'QR-1',
+        amount: 100,
+        trxCode: 'PB',
+        cpi: undefined,
+        size: '300',
+      });
     });
 
     it('should report error and exit(1) on invalid amount or missing credentials', async () => {
