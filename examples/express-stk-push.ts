@@ -1,5 +1,5 @@
 import express from 'express';
-import Mpesa from 'adams-mpesa-sdk';
+import Mpesa from 'daraja-ts';
 import 'dotenv/config';
 
 const app = express();

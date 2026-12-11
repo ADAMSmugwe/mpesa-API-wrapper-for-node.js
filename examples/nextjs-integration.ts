@@ -2,7 +2,7 @@
  * MPesa Integration with Next.js 14+ (App Router)
  *
  * Installation:
- * npm install adams-mpesa-sdk
+ * npm install daraja-ts
  *
  * File structure:
  * app/
@@ -17,7 +17,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import Mpesa, { MpesaCallback } from 'adams-mpesa-sdk';
+import Mpesa, { MpesaCallback } from 'daraja-ts';
 
 function getMpesaInstance(): Mpesa {
   return new Mpesa({

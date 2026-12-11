@@ -1,6 +1,6 @@
 # Advanced Features Guide
 
-This guide covers advanced features of the Adams MPesa SDK including CLI tools, token storage adapters, webhook queue processing, and framework integrations.
+This guide covers advanced features of `daraja-ts` including CLI tools, token storage adapters, webhook queue processing, and framework integrations.
 
 ## 📦 Table of Contents
 
@@ -20,7 +20,7 @@ The SDK includes a command-line interface (`mpesa-cli`) for testing and interact
 The CLI is automatically available after installing the package globally:
 
 ```bash
-npm install -g adams-mpesa-sdk
+npm install -g daraja-ts
 ```
 
 Or run via `npx`:
@@ -88,7 +88,7 @@ By default, the SDK caches OAuth tokens in memory (`MemoryTokenStorage`). For pr
 #### 1. Memory Storage (Default)
 
 ```typescript
-import { MemoryTokenStorage } from 'adams-mpesa-sdk';
+import { MemoryTokenStorage } from 'daraja-ts';
 
 const tokenStorage = new MemoryTokenStorage();
 ```
@@ -98,7 +98,7 @@ const tokenStorage = new MemoryTokenStorage();
 For distributed systems and multiple server instances (compatible with `ioredis` and `node-redis` v4+):
 
 ```typescript
-import Mpesa, { RedisTokenStorage } from 'adams-mpesa-sdk';
+import Mpesa, { RedisTokenStorage } from 'daraja-ts';
 import Redis from 'ioredis';
 
 const redis = new Redis({
@@ -125,7 +125,7 @@ const mpesa = new Mpesa({
 Persists the token JSON file with `0600` owner-only permissions:
 
 ```typescript
-import Mpesa, { FileTokenStorage } from 'adams-mpesa-sdk';
+import Mpesa, { FileTokenStorage } from 'daraja-ts';
 
 const mpesa = new Mpesa({
   consumerKey: process.env.MPESA_CONSUMER_KEY!,
@@ -140,7 +140,7 @@ const mpesa = new Mpesa({
 #### 4. MongoDB Storage
 
 ```typescript
-import Mpesa, { MongoDBTokenStorage } from 'adams-mpesa-sdk';
+import Mpesa, { MongoDBTokenStorage } from 'daraja-ts';
 import { MongoClient } from 'mongodb';
 
 const client = new MongoClient('mongodb://localhost:27017');
@@ -162,7 +162,7 @@ const mpesa = new Mpesa({
 Implement the `TokenStorage` interface:
 
 ```typescript
-import { TokenStorage } from 'adams-mpesa-sdk';
+import { TokenStorage } from 'daraja-ts';
 
 export class CustomTokenStorage implements TokenStorage {
   async set(token: string, expiresIn: number): Promise<void> {
@@ -266,7 +266,7 @@ await webhookQueue.close();
 
 ```typescript
 import express from 'express';
-import Mpesa, { RedisTokenStorage, mpesaCallbackMiddleware, MpesaRequest } from 'adams-mpesa-sdk';
+import Mpesa, { RedisTokenStorage, mpesaCallbackMiddleware, MpesaRequest } from 'daraja-ts';
 import Redis from 'ioredis';
 
 const redis = new Redis({
@@ -332,6 +332,6 @@ app.listen(3000, () => {
 
 ## 🤝 Need Help?
 
-- **Documentation**: [GitHub README](https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js)
-- **Issues**: [GitHub Issues](https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/issues)
+- **Documentation**: [GitHub README](https://github.com/ADAMSmugwe/daraja-ts)
+- **Issues**: [GitHub Issues](https://github.com/ADAMSmugwe/daraja-ts/issues)
 - **Email**: mugweadams439@gmail.com

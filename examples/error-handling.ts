@@ -7,7 +7,7 @@ import Mpesa, {
   ValidationError,
   TimeoutError,
   MaxRetriesExceededError,
-} from 'adams-mpesa-sdk';
+} from 'daraja-ts';
 import 'dotenv/config';
 
 const mpesa = new Mpesa({

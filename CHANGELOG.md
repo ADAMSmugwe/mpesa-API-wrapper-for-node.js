@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Dynamic QR Code (`generateQr()`):** `QrService` (`/mpesa/qrcode/v1/generate`), types (`DynamicQrRequest`, `DynamicQrResponse`, `QrTransactionCode`), CLI `qr` command, and unit tests (`test/qr.test.ts`).
 - Updated `README.md` **Supported & Roadmap Daraja APIs** table and examples.
 
+### Changed
+- Rebranded the package and repository from `adams-mpesa-sdk` to `daraja-ts`, and added `daraja` as a CLI binary alongside `mpesa-cli`.
+
 ## [2.0.1] - 2026-12-11
 
 ### Security
@@ -161,8 +164,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Callback/webhook handling guide
   - Testing guide
 
-[2.1.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.1.0
-[2.0.1]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.0.1
-[2.0.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.0.0
-[1.1.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v1.1.0
-[1.0.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v1.0.0
+[2.1.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.1.0
+[2.0.1]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.0.1
+[2.0.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.0.0
+[1.1.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v1.1.0
+[1.0.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v1.0.0

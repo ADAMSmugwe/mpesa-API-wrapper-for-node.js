@@ -103,7 +103,9 @@ export function createProgram(deps: CliDependencies = {}): Command {
 
   program
     .name('mpesa-cli')
-    .description('Adams MPesa SDK CLI - Test and interact with MPesa API from command line')
+    .description(
+      'daraja-ts CLI - Test and interact with Safaricom M-Pesa Daraja API from the command line',
+    )
     .version(deps.version ?? readPackageVersion());
 
   // STK Push Command

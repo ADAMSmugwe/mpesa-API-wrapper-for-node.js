@@ -1,6 +1,6 @@
-# Contributing to `adams-mpesa-sdk`
+# Contributing to `daraja-ts`
 
-Thank you for helping improve `adams-mpesa-sdk`!
+Thank you for helping improve `daraja-ts`!
 
 ## Prerequisites
 
@@ -10,8 +10,8 @@ Thank you for helping improve `adams-mpesa-sdk`!
 ## Local Setup
 
 ```bash
-git clone https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js.git
-cd mpesa-API-wrapper-for-node.js
+git clone https://github.com/ADAMSmugwe/daraja-ts.git
+cd daraja-ts
 npm ci
 ```
 

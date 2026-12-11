@@ -2,7 +2,7 @@
  * MPesa Module for NestJS
  *
  * Installation:
- * npm install adams-mpesa-sdk @nestjs/config
+ * npm install daraja-ts @nestjs/config
  *
  * Usage:
  * 1. Import MpesaModule in your app.module.ts
@@ -18,11 +18,11 @@ import Mpesa, {
   MpesaCallback,
   StkPushRequest,
   StkQueryRequest,
-} from 'adams-mpesa-sdk';
+} from 'daraja-ts';
 
 /**
  * MPesa Service
- * Wraps the Adams MPesa SDK for use in NestJS applications
+ * Wraps daraja-ts for use in NestJS applications
  */
 @Injectable()
 export class MpesaService {

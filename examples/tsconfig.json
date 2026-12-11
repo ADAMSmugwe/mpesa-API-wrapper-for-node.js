@@ -6,7 +6,7 @@
     "rootDir": "..",
     "baseUrl": ".",
     "paths": {
-      "adams-mpesa-sdk": ["../src/index.ts"]
+      "daraja-ts": ["../src/index.ts"]
     }
   },
   "include": ["./**/*.ts", "./ambient.d.ts"],

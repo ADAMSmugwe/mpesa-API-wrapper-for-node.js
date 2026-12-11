@@ -1,5 +1,5 @@
 {
-  "name": "adams-mpesa-sdk",
+  "name": "daraja-ts",
   "version": "2.1.0",
   "description": "A modern, production-grade MPesa API Wrapper/SDK for Node.js with TypeScript support",
   "main": "dist/index.js",
@@ -17,6 +17,7 @@
     "bin/cli.js"
   ],
   "bin": {
+    "daraja": "./bin/cli.js",
     "mpesa-cli": "./bin/cli.js"
   },
   "scripts": {
@@ -95,10 +96,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js.git"
+    "url": "git+https://github.com/ADAMSmugwe/daraja-ts.git"
   },
   "bugs": {
-    "url": "https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/issues"
+    "url": "https://github.com/ADAMSmugwe/daraja-ts/issues"
   },
-  "homepage": "https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js#readme"
+  "homepage": "https://github.com/ADAMSmugwe/daraja-ts#readme"
 }

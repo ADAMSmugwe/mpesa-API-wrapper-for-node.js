@@ -1,6 +1,6 @@
-# adams-mpesa-sdk
+# daraja-ts
 
-![npm version](https://img.shields.io/npm/v/adams-mpesa-sdk.svg)
+![npm version](https://img.shields.io/npm/v/daraja-ts.svg)
 ![Node.js](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.3+-blue.svg)
 
@@ -15,7 +15,7 @@ A production-ready, type-safe Node.js client for the Safaricom M-Pesa Daraja API
 - **Node.js**: `>= 18.0.0`
 
 ```bash
-npm install adams-mpesa-sdk
+npm install daraja-ts
 ```
 
 ### Optional Peer Dependencies
@@ -55,7 +55,7 @@ Only install these if you use the corresponding optional integrations:
 
 **ESM / TypeScript:**
 ```typescript
-import Mpesa from 'adams-mpesa-sdk';
+import Mpesa from 'daraja-ts';
 
 const mpesa = new Mpesa({
   consumerKey: process.env.MPESA_CONSUMER_KEY!,
@@ -69,7 +69,7 @@ const mpesa = new Mpesa({
 
 **CommonJS:**
 ```javascript
-const { Mpesa } = require('adams-mpesa-sdk');
+const { Mpesa } = require('daraja-ts');
 
 const mpesa = new Mpesa({
   consumerKey: process.env.MPESA_CONSUMER_KEY,
@@ -163,7 +163,7 @@ console.log(qr.QRCode);
 Tokens are cached in memory by default (`MemoryTokenStorage`) and refreshed 60 seconds prior to expiry (with safe clamping for short TTLs). You can plug in `FileTokenStorage` (writes with `0600` permissions), `RedisTokenStorage` (compatible with both `ioredis` and `node-redis` v4+), `MongoDBTokenStorage`, or any custom `TokenStorage` implementation:
 
 ```typescript
-import Mpesa, { FileTokenStorage, RedisTokenStorage } from 'adams-mpesa-sdk';
+import Mpesa, { FileTokenStorage, RedisTokenStorage } from 'daraja-ts';
 
 const mpesaWithFile = new Mpesa({
   consumerKey: process.env.MPESA_CONSUMER_KEY!,
@@ -186,7 +186,7 @@ For B2C and Transaction Status requests, encrypt the initiator password with Saf
 
 ```typescript
 import fs from 'fs';
-import Mpesa, { generateSecurityCredential } from 'adams-mpesa-sdk';
+import Mpesa, { generateSecurityCredential } from 'daraja-ts';
 
 const publicKeyCert = fs.readFileSync('./certs/ProductionCertificate.cer', 'utf-8');
 const securityCredential = generateSecurityCredential(
@@ -219,7 +219,7 @@ Safaricom Daraja **does not sign webhook callbacks with HMAC headers**. To prote
 
 ```typescript
 import express from 'express';
-import Mpesa, { mpesaCallbackMiddleware, MpesaRequest } from 'adams-mpesa-sdk';
+import Mpesa, { mpesaCallbackMiddleware, MpesaRequest } from 'daraja-ts';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -273,7 +273,7 @@ import {
   InvalidPhoneNumberError,
   InvalidAmountError,
   MpesaResponseError,
-} from 'adams-mpesa-sdk';
+} from 'daraja-ts';
 
 try {
   await mpesa.stkPush({
@@ -317,13 +317,14 @@ try {
 
 ---
 
-## CLI (`mpesa-cli`)
+## CLI (`daraja` / `mpesa-cli`)
 
 ```bash
-npx mpesa-cli --help
-npx mpesa-cli config
-npx mpesa-cli token
-npx mpesa-cli stk-push -p 254708374149 -a 10 -r INV-001
+npx daraja --help
+npx daraja config
+npx daraja token
+npx daraja stk-push -p 254708374149 -a 10 -r INV-001
+# `mpesa-cli` is also available as a backward-compatible alias
 ```
 
 ---
@@ -343,10 +344,8 @@ For live sandbox testing:
 
 ---
 
-## Security & Contributing
+## Community & License
 
-- **Security Policy:** See [SECURITY.md](SECURITY.md) for private vulnerability disclosure instructions.
-- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, testing, and PR guidelines.
-
-**Author**: [Adams Mugwe](https://github.com/ADAMSmugwe)  
-**License**: MIT
+- **Contributing:** Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and pull request guidelines.
+- **Security:** See [SECURITY.md](SECURITY.md) for private vulnerability disclosure instructions.
+- **License:** Released under the [MIT License](LICENSE).

@@ -1,6 +1,6 @@
-# Quick Start Guide - Adams MPesa SDK
+# Quick Start Guide - daraja-ts
 
-This guide will help you get started with the Adams MPesa SDK in just a few minutes.
+This guide will help you get started with `daraja-ts` in just a few minutes.
 
 ## Prerequisites
 
@@ -21,7 +21,7 @@ This guide will help you get started with the Adams MPesa SDK in just a few minu
 ## Step 2: Installation
 
 ```bash
-npm install adams-mpesa-sdk
+npm install daraja-ts
 ```
 
 ## Step 3: Basic Setup
@@ -43,7 +43,7 @@ MPESA_CALLBACK_SECRET_TOKEN=your_random_callback_secret_token
 Create a file `mpesa-test.js`:
 
 ```javascript
-const { Mpesa } = require('adams-mpesa-sdk');
+const { Mpesa } = require('daraja-ts');
 require('dotenv').config();
 
 const mpesa = new Mpesa({
@@ -87,7 +87,7 @@ Create a protected callback endpoint using `mpesaCallbackMiddleware` (`secretTok
 
 ```javascript
 const express = require('express');
-const { Mpesa, mpesaCallbackMiddleware } = require('adams-mpesa-sdk');
+const { Mpesa, mpesaCallbackMiddleware } = require('daraja-ts');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -136,7 +136,7 @@ app.listen(3000, () => {
 For TypeScript projects:
 
 ```typescript
-import Mpesa, { StkPushRequest, StkPushResponse } from 'adams-mpesa-sdk';
+import Mpesa, { StkPushRequest, StkPushResponse } from 'daraja-ts';
 
 const mpesa = new Mpesa({
   consumerKey: process.env.MPESA_CONSUMER_KEY!,
@@ -191,5 +191,5 @@ npx ngrok http 3000
 ## Need Help?
 
 - 📖 [Full Documentation](README.md)
-- 🐛 [Report Issues](https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/issues)
+- 🐛 [Report Issues](https://github.com/ADAMSmugwe/daraja-ts/issues)
 - 💬 [Safaricom API Docs](https://developer.safaricom.co.ke/Documentation)

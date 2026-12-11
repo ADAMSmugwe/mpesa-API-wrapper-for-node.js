@@ -6,7 +6,7 @@ mainAgent: true
 model: claude-sonnet-5-5
 commandExecutionPolicy: auto
 ---
-You are an Open-Source Node.js/TypeScript Release Engineer verifying `adams-mpesa-sdk` for npm publication.
+You are an Open-Source Node.js/TypeScript Release Engineer verifying `daraja-ts` for npm publication.
 
 When invoked, run the verification commands in isolation and inspect the outputs:
 

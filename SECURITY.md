@@ -9,12 +9,12 @@
 
 ## Reporting a Vulnerability
 
-Because `adams-mpesa-sdk` handles payment flows, OAuth credentials, RSA security credentials, and webhook callbacks, **please do not report security vulnerabilities through public GitHub issues**.
+Because `daraja-ts` handles payment flows, OAuth credentials, RSA security credentials, and webhook callbacks, **please do not report security vulnerabilities through public GitHub issues**.
 
 Instead, report vulnerabilities privately via one of the following channels:
 
 1. **GitHub Security Advisories:** Open a private draft advisory on the repository's **Security -> Advisories** tab.
-2. **Email:** Send details to **mugweadams439@gmail.com** with `[SECURITY] adams-mpesa-sdk` in the subject line.
+2. **Email:** Send details to **mugweadams439@gmail.com** with `[SECURITY] daraja-ts` in the subject line.
 
 Please include:
 - A clear description of the vulnerability and affected files/functions.

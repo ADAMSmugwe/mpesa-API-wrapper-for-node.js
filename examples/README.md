@@ -1,6 +1,6 @@
 # Examples
 
-This folder contains complete, working examples demonstrating how to use the Adams MPesa SDK.
+This folder contains complete, working examples demonstrating how to use `daraja-ts`.
 
 ## Running the Examples
 
@@ -146,4 +146,4 @@ npx ts-node examples/callback-handling.ts
 
 - Check the main [README.md](../README.md) for full documentation
 - Review the [QUICKSTART.md](../QUICKSTART.md) for getting started guide
-- Open an issue on [GitHub](https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/issues)
+- Open an issue on [GitHub](https://github.com/ADAMSmugwe/daraja-ts/issues)

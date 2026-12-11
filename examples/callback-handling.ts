@@ -3,7 +3,7 @@ import Mpesa, {
   mpesaCallbackMiddleware,
   c2bCallbackMiddleware,
   MpesaRequest,
-} from 'adams-mpesa-sdk';
+} from 'daraja-ts';
 import 'dotenv/config';
 
 const app = express();
