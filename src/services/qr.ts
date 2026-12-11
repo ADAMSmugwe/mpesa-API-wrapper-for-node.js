@@ -1,5 +1,11 @@
 import { AxiosInstance } from 'axios';
-import { DynamicQrRequest, DynamicQrResponse, MpesaConfig, QrTransactionCode } from '../core/types';
+import {
+  DynamicQrRequest,
+  DynamicQrResponse,
+  MpesaConfig,
+  QrTransactionCode,
+  RequestOptions,
+} from '../core/types';
 import { TokenManager } from '../core/token';
 import { validateAmount } from '../core/utils';
 import { ValidationError } from '../core/errors';
@@ -18,7 +24,10 @@ export class QrService {
     this.config = config;
   }
 
-  public async generateQr(params: DynamicQrRequest): Promise<DynamicQrResponse> {
+  public async generateQr(
+    params: DynamicQrRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<DynamicQrResponse> {
     this.validateQrParams(params);
 
     const { merchantName, refNo, amount, trxCode, cpi, size } = params;
@@ -53,6 +62,7 @@ export class QrService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: true,
       },
+      requestOptions,
     );
   }
 

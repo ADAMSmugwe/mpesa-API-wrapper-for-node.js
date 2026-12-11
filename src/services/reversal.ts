@@ -1,5 +1,5 @@
 import { AxiosInstance } from 'axios';
-import { ReversalRequest, ReversalResponse, MpesaConfig } from '../core/types';
+import { ReversalRequest, ReversalResponse, MpesaConfig, RequestOptions } from '../core/types';
 import { TokenManager } from '../core/token';
 import { validateAmount, validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
@@ -16,7 +16,10 @@ export class ReversalService {
     this.config = config;
   }
 
-  public async reverseTransaction(params: ReversalRequest): Promise<ReversalResponse> {
+  public async reverseTransaction(
+    params: ReversalRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<ReversalResponse> {
     this.validateReversalParams(params);
 
     const {
@@ -76,6 +79,7 @@ export class ReversalService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: false,
       },
+      requestOptions,
     );
   }
 

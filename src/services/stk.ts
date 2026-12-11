@@ -5,6 +5,7 @@ import {
   StkQueryRequest,
   StkQueryResponse,
   MpesaConfig,
+  RequestOptions,
 } from '../core/types';
 import { TokenManager } from '../core/token';
 import {
@@ -28,7 +29,10 @@ export class StkService {
     this.config = config;
   }
 
-  public async initiateSTKPush(params: StkPushRequest): Promise<StkPushResponse> {
+  public async initiateSTKPush(
+    params: StkPushRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<StkPushResponse> {
     this.validateSTKPushParams(params);
 
     const {
@@ -90,10 +94,14 @@ export class StkService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: false,
       },
+      requestOptions,
     );
   }
 
-  public async querySTKPush(params: StkQueryRequest): Promise<StkQueryResponse> {
+  public async querySTKPush(
+    params: StkQueryRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<StkQueryResponse> {
     const { checkoutRequestId } = params;
 
     if (!checkoutRequestId) {
@@ -119,6 +127,7 @@ export class StkService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: true,
       },
+      requestOptions,
     );
   }
 

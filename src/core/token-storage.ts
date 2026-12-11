@@ -1,4 +1,19 @@
+import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as path from 'path';
+import { MpesaEnvironment } from './types';
+
+/**
+ * Generates an opaque, one-way scope key from `environment` and `consumerKey`
+ * so shared token stores never leak plaintext consumer keys in Redis/MongoDB/file keys.
+ */
+export function createTokenStorageScope(
+  environment: MpesaEnvironment,
+  consumerKey: string,
+): string {
+  const hash = crypto.createHash('sha256').update(consumerKey).digest('hex').slice(0, 16);
+  return `${environment}:${hash}`;
+}
 
 /**
  * Token Storage Interface
@@ -19,6 +34,12 @@ export interface TokenStorage {
    * Check if token exists and is valid
    */
   isValid(): Promise<boolean> | boolean;
+
+  /**
+   * Optional multi-tenant scoping hook. Built-in adapters implement this so
+   * multiple tenants sharing one storage backend never overwrite each other's tokens.
+   */
+  withScope?(scope: string): TokenStorage;
 }
 
 function calculateExpiryTimestamp(expiresIn: number): number {
@@ -27,32 +48,47 @@ function calculateExpiryTimestamp(expiresIn: number): number {
 }
 
 export class MemoryTokenStorage implements TokenStorage {
-  private token: string | null = null;
-  private expiry: number | null = null;
+  private readonly entries: Map<string, { token: string; expiry: number }>;
+  private readonly scopeKey: string;
+
+  constructor(
+    entries: Map<string, { token: string; expiry: number }> = new Map(),
+    scopeKey: string = 'default',
+  ) {
+    this.entries = entries;
+    this.scopeKey = scopeKey;
+  }
+
+  withScope(scope: string): TokenStorage {
+    return new MemoryTokenStorage(this.entries, scope);
+  }
 
   set(token: string, expiresIn: number): void {
-    this.token = token;
-    this.expiry = calculateExpiryTimestamp(expiresIn);
+    this.entries.set(this.scopeKey, {
+      token,
+      expiry: calculateExpiryTimestamp(expiresIn),
+    });
   }
 
   get(): string | null {
-    if (this.token && this.isValid()) {
-      return this.token;
+    const entry = this.entries.get(this.scopeKey);
+    if (entry && Date.now() < entry.expiry) {
+      return entry.token;
     }
     return null;
   }
 
   clear(): void {
-    this.token = null;
-    this.expiry = null;
+    this.entries.delete(this.scopeKey);
   }
 
   isValid(): boolean {
-    return this.token !== null && this.expiry !== null && Date.now() < this.expiry;
+    const entry = this.entries.get(this.scopeKey);
+    return entry !== undefined && Date.now() < entry.expiry;
   }
 
   getExpiry(): number | null {
-    return this.expiry;
+    return this.entries.get(this.scopeKey)?.expiry ?? null;
   }
 }
 
@@ -71,15 +107,30 @@ export interface RedisClientLike {
  */
 export class RedisTokenStorage implements TokenStorage {
   private readonly keyPrefix: string;
+  private readonly scope?: string;
   private readonly client: RedisClientLike;
 
-  constructor(redisClient: RedisClientLike, options: { keyPrefix?: string } = {}) {
+  constructor(redisClient: RedisClientLike, options: { keyPrefix?: string; scope?: string } = {}) {
     this.client = redisClient;
     this.keyPrefix = options.keyPrefix || 'mpesa:token';
+    this.scope = options.scope;
+  }
+
+  withScope(scope: string): TokenStorage {
+    return new RedisTokenStorage(this.client, {
+      keyPrefix: this.keyPrefix,
+      scope,
+    });
+  }
+
+  private getStorageKey(): string {
+    return this.scope
+      ? `${this.keyPrefix}:${this.scope}:access_token`
+      : `${this.keyPrefix}:access_token`;
   }
 
   async set(token: string, expiresIn: number): Promise<void> {
-    const key = `${this.keyPrefix}:access_token`;
+    const key = this.getStorageKey();
     const ttl = Math.max(1, Math.floor(expiresIn - 60));
 
     if (typeof this.client.setex === 'function') {
@@ -94,13 +145,11 @@ export class RedisTokenStorage implements TokenStorage {
   }
 
   async get(): Promise<string | null> {
-    const key = `${this.keyPrefix}:access_token`;
-    return await this.client.get(key);
+    return await this.client.get(this.getStorageKey());
   }
 
   async clear(): Promise<void> {
-    const key = `${this.keyPrefix}:access_token`;
-    await this.client.del(key);
+    await this.client.del(this.getStorageKey());
   }
 
   async isValid(): Promise<boolean> {
@@ -119,6 +168,14 @@ export class FileTokenStorage implements TokenStorage {
 
   constructor(filePath: string = '.mpesa-token.json') {
     this.filePath = filePath;
+  }
+
+  withScope(scope: string): TokenStorage {
+    const dir = path.dirname(this.filePath);
+    const ext = path.extname(this.filePath) || '.json';
+    const base = path.basename(this.filePath, ext);
+    const safeScope = scope.replace(/[^a-zA-Z0-9_-]/g, '_');
+    return new FileTokenStorage(path.join(dir, `${base}.${safeScope}${ext}`));
   }
 
   set(token: string, expiresIn: number): void {
@@ -194,16 +251,22 @@ export interface MongoCollectionLike {
 
 export class MongoDBTokenStorage extends DatabaseTokenStorage {
   protected tableName = 'mpesa_tokens';
-  private collection: MongoCollectionLike;
+  private readonly collection: MongoCollectionLike;
+  private readonly documentId: string;
 
-  constructor(mongoCollection: MongoCollectionLike) {
+  constructor(mongoCollection: MongoCollectionLike, scope?: string) {
     super();
     this.collection = mongoCollection;
+    this.documentId = scope ? `mpesa_access_token:${scope}` : 'mpesa_access_token';
+  }
+
+  withScope(scope: string): TokenStorage {
+    return new MongoDBTokenStorage(this.collection, scope);
   }
 
   async set(token: string, expiresIn: number): Promise<void> {
     await this.collection.updateOne(
-      { _id: 'mpesa_access_token' },
+      { _id: this.documentId },
       {
         $set: {
           token,
@@ -216,7 +279,7 @@ export class MongoDBTokenStorage extends DatabaseTokenStorage {
 
   async get(): Promise<string | null> {
     const doc = await this.collection.findOne({
-      _id: 'mpesa_access_token',
+      _id: this.documentId,
       expiresAt: { $gt: new Date() },
     });
 
@@ -224,6 +287,6 @@ export class MongoDBTokenStorage extends DatabaseTokenStorage {
   }
 
   async clear(): Promise<void> {
-    await this.collection.deleteOne({ _id: 'mpesa_access_token' });
+    await this.collection.deleteOne({ _id: this.documentId });
   }
 }

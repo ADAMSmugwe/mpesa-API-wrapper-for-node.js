@@ -1,5 +1,10 @@
 import { AxiosInstance } from 'axios';
-import { TransactionStatusRequest, TransactionStatusResponse, MpesaConfig } from '../core/types';
+import {
+  TransactionStatusRequest,
+  TransactionStatusResponse,
+  MpesaConfig,
+  RequestOptions,
+} from '../core/types';
 import { TokenManager } from '../core/token';
 import { validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
@@ -16,7 +21,10 @@ export class TransactionStatusService {
     this.config = config;
   }
 
-  public async queryStatus(params: TransactionStatusRequest): Promise<TransactionStatusResponse> {
+  public async queryStatus(
+    params: TransactionStatusRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<TransactionStatusResponse> {
     this.validateStatusParams(params);
 
     const { transactionId, occasion, remarks, resultUrl, timeoutUrl } = params;
@@ -63,6 +71,7 @@ export class TransactionStatusService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: true,
       },
+      requestOptions,
     );
   }
 

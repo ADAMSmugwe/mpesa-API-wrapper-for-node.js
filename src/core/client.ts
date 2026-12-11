@@ -1,5 +1,6 @@
 import axios, { AxiosInstance, AxiosError, AxiosRequestConfig } from 'axios';
-import { MpesaConfig, MpesaEnvironment } from './types';
+import * as crypto from 'crypto';
+import { MpesaConfig, MpesaEnvironment, MpesaHooks, MpesaLogger, RequestOptions } from './types';
 import {
   MpesaError,
   MpesaAuthError,
@@ -8,7 +9,7 @@ import {
   TimeoutError,
   MaxRetriesExceededError,
 } from './errors';
-import { calculateBackoff, sleep } from './utils';
+import { calculateBackoff, sanitizeForLogging, sleep } from './utils';
 import { resolveCredentials } from './config';
 
 const BASE_URLS = {
@@ -16,12 +17,50 @@ const BASE_URLS = {
   production: 'https://api.safaricom.co.ke',
 } as const;
 
+interface TelemetryContext {
+  environment: MpesaEnvironment;
+  logger?: MpesaLogger;
+  hooks?: MpesaHooks;
+}
+
+const clientTelemetry = new WeakMap<AxiosInstance, TelemetryContext>();
+
+export function safeInvokeHook<T>(hook: ((event: T) => void) | undefined, event: T): void {
+  if (typeof hook !== 'function') {
+    return;
+  }
+  try {
+    hook(event);
+  } catch {
+    // Telemetry hook errors must never abort payment or token flows
+  }
+}
+
+export function safeLog(
+  logger: MpesaLogger | undefined,
+  level: keyof MpesaLogger,
+  message: string,
+  meta?: Record<string, unknown>,
+): void {
+  const fn = logger?.[level];
+  if (typeof fn !== 'function') {
+    return;
+  }
+  try {
+    const safeMeta = meta ? sanitizeForLogging(meta) : undefined;
+    fn.call(logger, message, safeMeta);
+  } catch {
+    // Logger errors must never abort payment or token flows
+  }
+}
+
 export function getBaseUrl(env: MpesaEnvironment): string {
   return BASE_URLS[env];
 }
 
 export function createHttpClient(config: MpesaConfig): AxiosInstance {
-  const baseURL = getBaseUrl(resolveCredentials(config).environment ?? 'sandbox');
+  const environment = resolveCredentials(config).environment ?? 'sandbox';
+  const baseURL = getBaseUrl(environment);
   const timeout = config.timeout ?? 30000;
 
   const instance = axios.create({
@@ -31,6 +70,12 @@ export function createHttpClient(config: MpesaConfig): AxiosInstance {
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
+  });
+
+  clientTelemetry.set(instance, {
+    environment,
+    logger: config.logger,
+    hooks: config.hooks,
   });
 
   instance.interceptors.request.use(
@@ -83,10 +128,11 @@ const DEFAULT_RETRY_CONFIG = {
 
 export interface RetryOptions {
   idempotent?: boolean;
+  onRetry?: (attempt: number, delayMs: number, error: unknown) => void;
 }
 
 export async function executeWithRetry<T>(
-  requestFn: () => Promise<T>,
+  requestFn: (attempt: number) => Promise<T>,
   maxRetries: number = DEFAULT_RETRY_CONFIG.maxRetries,
   options: RetryOptions = {},
 ): Promise<T> {
@@ -95,7 +141,7 @@ export async function executeWithRetry<T>(
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await requestFn();
+      return await requestFn(attempt);
     } catch (error) {
       lastError = error;
 
@@ -130,6 +176,7 @@ export async function executeWithRetry<T>(
         DEFAULT_RETRY_CONFIG.backoffMultiplier,
       );
 
+      options.onRetry?.(attempt + 1, delay, error);
       await sleep(delay);
     }
   }
@@ -168,6 +215,11 @@ export interface TokenProvider {
 export interface AuthenticatedPostOptions {
   maxRetries?: number;
   idempotent?: boolean;
+  requestId?: string;
+  timeout?: number;
+  environment?: MpesaEnvironment;
+  logger?: MpesaLogger;
+  hooks?: MpesaHooks;
 }
 
 export async function authenticatedPost<T>(
@@ -176,28 +228,148 @@ export async function authenticatedPost<T>(
   url: string,
   data: unknown,
   options: AuthenticatedPostOptions = {},
+  requestOptions?: RequestOptions,
 ): Promise<T> {
+  const registeredTelemetry = clientTelemetry.get(httpClient);
+  const environment = options.environment ?? registeredTelemetry?.environment ?? 'sandbox';
+  const logger = options.logger ?? registeredTelemetry?.logger;
+  const hooks = options.hooks ?? registeredTelemetry?.hooks;
+  const requestId = requestOptions?.requestId ?? options.requestId ?? crypto.randomUUID();
+  const timeout = requestOptions?.timeout ?? options.timeout;
+
   let token = await tokenManager.getToken();
   let hasRefreshedOn401 = false;
   const maxRetries = options.maxRetries ?? DEFAULT_RETRY_CONFIG.maxRetries;
 
   return executeWithRetry(
-    async () => {
+    async (attempt) => {
+      const attemptStart = performance.now();
+      const baseConfig: AxiosRequestConfig = {
+        ...(timeout !== undefined ? { timeout } : {}),
+        headers: { 'X-Request-ID': requestId },
+      };
+
+      safeInvokeHook(hooks?.onRequest, {
+        requestId,
+        method: 'POST',
+        endpoint: url,
+        environment,
+        attempt,
+      });
+
+      safeLog(logger, 'debug', `Daraja POST ${url}`, {
+        requestId,
+        endpoint: url,
+        environment,
+        attempt,
+        payload: data && typeof data === 'object' ? (data as Record<string, unknown>) : undefined,
+      });
+
       try {
-        const res = await httpClient.post<T>(url, data, addAuthHeader({}, token));
+        const res = await httpClient.post<T>(url, data, addAuthHeader(baseConfig, token));
+        const durationMs = Math.round((performance.now() - attemptStart) * 100) / 100;
+        const statusCode = res.status ?? 200;
+
+        safeInvokeHook(hooks?.onResponse, {
+          requestId,
+          method: 'POST',
+          endpoint: url,
+          environment,
+          durationMs,
+          statusCode,
+          attempt,
+        });
+
+        safeLog(logger, 'info', `Daraja POST ${url} completed`, {
+          requestId,
+          endpoint: url,
+          environment,
+          statusCode,
+          durationMs,
+          attempt,
+        });
+
         return res.data;
       } catch (error) {
         if (error instanceof MpesaResponseError && error.statusCode === 401 && !hasRefreshedOn401) {
           hasRefreshedOn401 = true;
           await tokenManager.clearCache();
           token = await tokenManager.refreshToken();
-          const retryRes = await httpClient.post<T>(url, data, addAuthHeader({}, token));
+          const retryRes = await httpClient.post<T>(url, data, addAuthHeader(baseConfig, token));
+          const durationMs = Math.round((performance.now() - attemptStart) * 100) / 100;
+          const statusCode = retryRes.status ?? 200;
+
+          safeInvokeHook(hooks?.onResponse, {
+            requestId,
+            method: 'POST',
+            endpoint: url,
+            environment,
+            durationMs,
+            statusCode,
+            attempt,
+          });
+
+          safeLog(logger, 'info', `Daraja POST ${url} completed after token refresh`, {
+            requestId,
+            endpoint: url,
+            environment,
+            statusCode,
+            durationMs,
+            attempt,
+          });
+
           return retryRes.data;
         }
+
+        const durationMs = Math.round((performance.now() - attemptStart) * 100) / 100;
+        const statusCode = error instanceof MpesaError ? error.statusCode : undefined;
+
+        safeInvokeHook(hooks?.onError, {
+          requestId,
+          method: 'POST',
+          endpoint: url,
+          environment,
+          durationMs,
+          statusCode,
+          attempt,
+          error,
+        });
+
+        safeLog(logger, 'error', `Daraja POST ${url} failed`, {
+          requestId,
+          endpoint: url,
+          environment,
+          statusCode,
+          durationMs,
+          attempt,
+          errorMessage: error instanceof Error ? error.message : String(error),
+        });
+
         throw error;
       }
     },
     maxRetries,
-    { idempotent: options.idempotent ?? true },
+    {
+      idempotent: options.idempotent ?? true,
+      onRetry: (retryAttempt, delayMs, error) => {
+        safeInvokeHook(hooks?.onRetry, {
+          requestId,
+          method: 'POST',
+          endpoint: url,
+          environment,
+          attempt: retryAttempt,
+          delayMs,
+          error,
+        });
+
+        safeLog(logger, 'warn', `Retrying Daraja POST ${url}`, {
+          requestId,
+          endpoint: url,
+          environment,
+          attempt: retryAttempt,
+          delayMs,
+        });
+      },
+    },
   );
 }

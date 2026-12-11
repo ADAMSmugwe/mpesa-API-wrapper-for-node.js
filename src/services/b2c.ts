@@ -1,5 +1,5 @@
 import { AxiosInstance } from 'axios';
-import { B2CRequest, B2CResponse, MpesaConfig } from '../core/types';
+import { B2CRequest, B2CResponse, MpesaConfig, RequestOptions } from '../core/types';
 import { TokenManager } from '../core/token';
 import { formatPhoneNumber, validateAmount, validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
@@ -16,7 +16,10 @@ export class B2CService {
     this.config = config;
   }
 
-  public async sendPayment(params: B2CRequest): Promise<B2CResponse> {
+  public async sendPayment(
+    params: B2CRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<B2CResponse> {
     this.validateB2CParams(params);
 
     const {
@@ -79,6 +82,7 @@ export class B2CService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: false,
       },
+      requestOptions,
     );
   }
 

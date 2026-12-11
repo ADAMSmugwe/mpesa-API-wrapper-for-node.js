@@ -5,6 +5,7 @@ import {
   C2BSimulateRequest,
   C2BSimulateResponse,
   MpesaConfig,
+  RequestOptions,
 } from '../core/types';
 import { TokenManager } from '../core/token';
 import { formatPhoneNumber, validateAmount, validateUrl } from '../core/utils';
@@ -22,7 +23,10 @@ export class C2BService {
     this.config = config;
   }
 
-  public async registerUrls(params: C2BRegisterRequest): Promise<C2BRegisterResponse> {
+  public async registerUrls(
+    params: C2BRegisterRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<C2BRegisterResponse> {
     this.validateRegisterParams(params);
 
     const { validationUrl, confirmationUrl, responseType, shortcode, apiVersion } = params;
@@ -47,10 +51,14 @@ export class C2BService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: true,
       },
+      requestOptions,
     );
   }
 
-  public async simulatePayment(params: C2BSimulateRequest): Promise<C2BSimulateResponse> {
+  public async simulatePayment(
+    params: C2BSimulateRequest,
+    requestOptions?: RequestOptions,
+  ): Promise<C2BSimulateResponse> {
     this.validateSimulateParams(params);
 
     const { amount, phone, billRefNumber, commandId } = params;
@@ -75,6 +83,7 @@ export class C2BService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: true,
       },
+      requestOptions,
     );
   }
 

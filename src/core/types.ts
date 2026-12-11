@@ -35,6 +35,74 @@ export interface MpesaConfig {
   callbackUrl?: string;
   resultUrl?: string;
   timeoutUrl?: string;
+  logger?: MpesaLogger;
+  hooks?: MpesaHooks;
+}
+
+export interface MpesaLogger {
+  debug?(message: string, meta?: Record<string, unknown>): void;
+  info?(message: string, meta?: Record<string, unknown>): void;
+  warn?(message: string, meta?: Record<string, unknown>): void;
+  error?(message: string, meta?: Record<string, unknown>): void;
+}
+
+export interface MpesaRequestEvent {
+  requestId: string;
+  method: string;
+  endpoint: string;
+  environment: MpesaEnvironment;
+  attempt: number;
+}
+
+export interface MpesaResponseEvent {
+  requestId: string;
+  method: string;
+  endpoint: string;
+  environment: MpesaEnvironment;
+  durationMs: number;
+  statusCode: number;
+  attempt: number;
+}
+
+export interface MpesaErrorEvent {
+  requestId: string;
+  method: string;
+  endpoint: string;
+  environment: MpesaEnvironment;
+  durationMs: number;
+  statusCode?: number;
+  attempt: number;
+  error: unknown;
+}
+
+export interface MpesaRetryEvent {
+  requestId: string;
+  method: string;
+  endpoint: string;
+  environment: MpesaEnvironment;
+  attempt: number;
+  delayMs: number;
+  error: unknown;
+}
+
+export interface MpesaTokenRefreshEvent {
+  environment: MpesaEnvironment;
+  expiresInSeconds: number;
+  cached: boolean;
+  durationMs: number;
+}
+
+export interface MpesaHooks {
+  onRequest?(event: MpesaRequestEvent): void;
+  onResponse?(event: MpesaResponseEvent): void;
+  onError?(event: MpesaErrorEvent): void;
+  onRetry?(event: MpesaRetryEvent): void;
+  onTokenRefresh?(event: MpesaTokenRefreshEvent): void;
+}
+
+export interface RequestOptions {
+  requestId?: string;
+  timeout?: number;
 }
 
 /**
