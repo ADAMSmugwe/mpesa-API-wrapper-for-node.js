@@ -13,6 +13,7 @@ import {
   B2CResponse,
   TransactionStatusRequest,
   TransactionStatusResponse,
+  MpesaEnvironment,
 } from './core/types';
 
 import { createHttpClient } from './core/client';
@@ -24,6 +25,7 @@ import { createB2CService, B2CService } from './services/b2c';
 import { createTransactionStatusService, TransactionStatusService } from './services/status';
 import { MissingConfigError, InvalidEnvironmentError } from './core/errors';
 import { isValidShortcode } from './core/utils';
+import { resolveCredentials } from './core/config';
 
 export class Mpesa {
   private readonly config: MpesaConfig;
@@ -35,10 +37,13 @@ export class Mpesa {
   private readonly statusService: TransactionStatusService;
 
   constructor(config: MpesaConfig) {
-    this.validateConfig(config);
+    const credentials = this.validateConfig(config);
 
     this.config = {
       ...config,
+      consumerKey: credentials.consumerKey,
+      consumerSecret: credentials.consumerSecret,
+      environment: credentials.environment,
       autoRefreshToken: config.autoRefreshToken ?? true,
       maxRetries: config.maxRetries ?? 3,
       timeout: config.timeout ?? 30000,
@@ -100,12 +105,22 @@ export class Mpesa {
     return this.tokenManager.getTokenExpiry();
   }
 
-  private validateConfig(config: MpesaConfig): void {
-    if (!config.cKey) {
-      throw new MissingConfigError('cKey');
+  private validateConfig(config: MpesaConfig): {
+    consumerKey: string;
+    consumerSecret: string;
+    environment: MpesaEnvironment;
+  } {
+    if (!config || typeof config !== 'object') {
+      throw new MissingConfigError('config');
     }
-    if (!config.cSecret) {
-      throw new MissingConfigError('cSecret');
+
+    const { consumerKey, consumerSecret, environment } = resolveCredentials(config);
+
+    if (!consumerKey) {
+      throw new MissingConfigError('consumerKey');
+    }
+    if (!consumerSecret) {
+      throw new MissingConfigError('consumerSecret');
     }
     if (!config.shortcode) {
       throw new MissingConfigError('shortcode');
@@ -113,23 +128,26 @@ export class Mpesa {
     if (!config.passkey) {
       throw new MissingConfigError('passkey');
     }
-    if (!config.env) {
-      throw new MissingConfigError('env');
+    if (!environment) {
+      throw new MissingConfigError('environment');
     }
 
-    if (config.env !== 'sandbox' && config.env !== 'production') {
-      throw new InvalidEnvironmentError(config.env);
+    if (environment !== 'sandbox' && environment !== 'production') {
+      throw new InvalidEnvironmentError(environment);
     }
 
     if (!isValidShortcode(config.shortcode)) {
       throw new MissingConfigError('shortcode (must be 5-7 digits)');
     }
+
+    return { consumerKey, consumerSecret, environment };
   }
 }
 
 export * from './core/types';
 export * from './core/errors';
 export * from './core/utils';
+export { resolveCredentials } from './core/config';
 
 export * from './core/token-storage';
 export * from './middleware/callback';

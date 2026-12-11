@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import Mpesa from './src/index';
+import Mpesa from '../src/index';
 
 async function testMpesaSDK() {
   console.log('🚀 Testing MPesa SDK...\n');
@@ -7,11 +7,11 @@ async function testMpesaSDK() {
   const testPhone = process.env.MPESA_TEST_PHONE || '254708374149';
 
   const mpesa = new Mpesa({
-    cKey: process.env.MPESA_CONSUMER_KEY!,
-    cSecret: process.env.MPESA_CONSUMER_SECRET!,
+    consumerKey: process.env.MPESA_CONSUMER_KEY!,
+    consumerSecret: process.env.MPESA_CONSUMER_SECRET!,
     shortcode: process.env.MPESA_SHORTCODE!,
     passkey: process.env.MPESA_PASSKEY!,
-    env: (process.env.MPESA_ENVIRONMENT as 'sandbox' | 'production') || 'sandbox',
+    environment: (process.env.MPESA_ENVIRONMENT as 'sandbox' | 'production') || 'sandbox',
     initiatorName: process.env.MPESA_INITIATOR_NAME,
     securityCredential: process.env.MPESA_SECURITY_CREDENTIAL,
   });

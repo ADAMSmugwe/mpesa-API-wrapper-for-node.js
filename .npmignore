@@ -17,6 +17,7 @@ build-cli.js
 .env.*
 !.env.example
 examples/
+scripts/
 dashboard/
 node_modules/
 coverage/

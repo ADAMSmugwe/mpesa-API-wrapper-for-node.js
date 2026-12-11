@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import Mpesa from './src/index';
+import Mpesa from '../src/index';
 
 async function testToken() {
   console.log('Testing OAuth Token Only...\n');
@@ -16,7 +16,7 @@ async function testToken() {
     console.log('Generating OAuth token...');
     const token = await mpesa.getAccessToken();
     console.log('\nSUCCESS!');
-    console.log('Token:', token);
+    console.log('Token:', `${token.substring(0, 12)}... (truncated)`);
     console.log('Token Length:', token.length);
     console.log('Expiry:', new Date(mpesa.getTokenExpiry()!).toLocaleString());
     

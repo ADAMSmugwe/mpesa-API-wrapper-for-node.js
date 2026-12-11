@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] - 2026-12-11
+
+### Security
+- Upgraded `axios` to `^1.22.0` (`package-lock.json` committed) so `npm audit --omit=dev` reports 0 vulnerabilities.
+- Marked `verifySignature`, `secretKey`, `signatureHeader`, and `verifyCallbackSignature` `@deprecated` in JSDoc (`src/middleware/callback.ts`) and documented the three real Daraja protections (`secretToken`, `allowedIps`, and server-side verification via `stkQuery()` / `transactionStatus()`) in `README.md`, `QUICKSTART.md`, `SECURITY.md`, and `examples/callback-handling.ts`.
+
+### Added
+- Canonical `consumerKey`, `consumerSecret`, and `environment` fields on `MpesaConfig` (with `cKey`, `cSecret`, and `env` preserved as `@deprecated` backward-compatible aliases via `resolveCredentials()`).
+- Pluggable `logger?: WebhookQueueLogger | false` option on `WebhookQueueOptions`, `mpesaQueueMiddleware`, and `processWebhook` in `src/queue/webhook-queue.ts` (defaults to `console`, supports Pino/Winston or `false` to silence).
+- Unit test suites `test/webhook-queue.test.ts`, `test/cli.test.ts`, and `test/config.test.ts`; included `src/index.ts` and `src/queue/**` in Jest coverage (`94.04%` statements, `78.11%` branches).
+- `SECURITY.md`, `CONTRIBUTING.md`, `examples/tsconfig.json` (`npm run typecheck:examples`), and the **Supported & Roadmap Daraja APIs** table in `README.md`.
+
+### Changed & Fixed
+- Updated `README.md`, `QUICKSTART.md`, `ADVANCED_FEATURES.md`, `.env.example`, and all `examples/*.ts` to use `consumerKey`, `consumerSecret`, and `environment`.
+- Defaulted `MPesa-STK-Push.postman_collection.json` to Safaricom Daraja **Sandbox** (`https://sandbox.safaricom.co.ke`).
+- Moved live testing scripts into `scripts/` (`scripts/test-live.ts`, `scripts/test-stk-push.ts`, `scripts/test-token-only.ts`, `scripts/test-live-integration.mjs`), removed the broken `dashboard` script, and expanded `npm run lint` to cover `src/**/*.ts`, `test/**/*.ts`, and `bin/**/*.ts`.
+- Committed `package-lock.json` (removed from `.gitignore`) and updated `.github/workflows/ci.yml` to use `cache: 'npm'`, `npm ci`, and `npm run typecheck:examples`.
+
 ## [2.0.0] - 2026-12-09
 
 ### ⚠️ Breaking Changes & Migration
@@ -134,5 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Callback/webhook handling guide
   - Testing guide
 
+[2.0.1]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.0.1
+[2.0.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v2.0.0
 [1.1.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v1.1.0
 [1.0.0]: https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/releases/tag/v1.0.0

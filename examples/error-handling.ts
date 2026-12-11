@@ -3,10 +3,11 @@ import Mpesa, {
   MpesaAuthError,
   MpesaResponseError,
   InvalidPhoneNumberError,
+  InvalidAmountError,
   ValidationError,
   TimeoutError,
   MaxRetriesExceededError,
-} from '../src/index';
+} from 'adams-mpesa-sdk';
 import 'dotenv/config';
 
 const mpesa = new Mpesa({
@@ -15,13 +16,14 @@ const mpesa = new Mpesa({
   shortcode: process.env.MPESA_SHORTCODE!,
   passkey: process.env.MPESA_PASSKEY!,
   environment: 'sandbox',
+  callbackUrl: process.env.MPESA_CALLBACK_URL || 'https://example.com/api/mpesa/callback',
   maxRetries: 3,
   timeout: 30000,
 });
 
-async function example1_BasicErrorHandling() {
+async function example1_BasicErrorHandling(): Promise<void> {
   console.log('\n=== Example 1: Basic Error Handling ===\n');
-  
+
   try {
     await mpesa.stkPush({
       amount: 100,
@@ -29,15 +31,16 @@ async function example1_BasicErrorHandling() {
       accountReference: 'TEST123',
       transactionDesc: 'Test Payment',
     });
-  } catch (error: any) {
-    console.error('❌ Error occurred:', error.message);
-    console.error('Error type:', error.constructor.name);
+  } catch (error: unknown) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    console.error('❌ Error occurred:', err.message);
+    console.error('Error type:', err.constructor.name);
   }
 }
 
-async function example2_SpecificErrorTypes() {
+async function example2_SpecificErrorTypes(): Promise<void> {
   console.log('\n=== Example 2: Handle Specific Error Types ===\n');
-  
+
   try {
     await mpesa.stkPush({
       amount: -100,
@@ -45,10 +48,12 @@ async function example2_SpecificErrorTypes() {
       accountReference: 'TEST123',
       transactionDesc: 'Test Payment',
     });
-  } catch (error) {
+  } catch (error: unknown) {
     if (error instanceof InvalidPhoneNumberError) {
       console.error('❌ Phone number format is invalid');
       console.error('   Please use format: 254XXXXXXXXX');
+    } else if (error instanceof InvalidAmountError) {
+      console.error('❌ Amount is invalid:', error.message);
     } else if (error instanceof ValidationError) {
       console.error('❌ Validation failed:', error.message);
       console.error('   Please check your input data');
@@ -64,7 +69,7 @@ async function example2_SpecificErrorTypes() {
       console.error('   Please try again');
     } else if (error instanceof MaxRetriesExceededError) {
       console.error('❌ Maximum retry attempts exceeded');
-      console.error('   The service might be temporarily unavailable');
+      console.error('   Underlying cause:', error.cause);
     } else if (error instanceof MpesaError) {
       console.error('❌ MPesa SDK Error:', error.message);
       console.error('   Details:', error.details);
@@ -74,25 +79,19 @@ async function example2_SpecificErrorTypes() {
   }
 }
 
-async function example3_RetryLogicDemo() {
+async function example3_RetryLogicDemo(): Promise<void> {
   console.log('\n=== Example 3: Retry Logic Demonstration ===\n');
-  
-  console.log('The SDK will automatically retry failed requests:');
+
+  console.log('The SDK will automatically retry idempotent requests on 5xx / 429:');
   console.log('- Retry attempts: 3');
   console.log('- Initial delay: 1000ms');
   console.log('- Backoff multiplier: 2x (exponential)');
   console.log('- Max delay: 10000ms\n');
-  
-  console.log('Retry sequence:');
-  console.log('  Attempt 1 → Fail → Wait 1000ms');
-  console.log('  Attempt 2 → Fail → Wait 2000ms');
-  console.log('  Attempt 3 → Fail → Wait 4000ms');
-  console.log('  Attempt 4 → Fail → Throw MaxRetriesExceededError\n');
 }
 
-async function example4_GracefulErrorHandling() {
+async function example4_GracefulErrorHandling(): Promise<void> {
   console.log('\n=== Example 4: Graceful Error Handling in Production ===\n');
-  
+
   async function processPayment(amount: number, phone: string, reference: string) {
     try {
       const response = await mpesa.stkPush({
@@ -101,20 +100,20 @@ async function example4_GracefulErrorHandling() {
         accountReference: reference,
         transactionDesc: 'Payment',
       });
-      
+
       return {
         success: true,
         checkoutRequestId: response.CheckoutRequestID,
         message: 'Payment initiated successfully',
       };
-    } catch (error) {
+    } catch (error: unknown) {
       let userMessage = 'An error occurred. Please try again.';
       let shouldRetry = false;
-      
+
       if (error instanceof InvalidPhoneNumberError) {
         userMessage = 'Invalid phone number. Please use a valid Kenyan number.';
         shouldRetry = false;
-      } else if (error instanceof ValidationError) {
+      } else if (error instanceof InvalidAmountError || error instanceof ValidationError) {
         userMessage = 'Invalid payment details. Please check and try again.';
         shouldRetry = false;
       } else if (error instanceof MpesaAuthError) {
@@ -127,21 +126,19 @@ async function example4_GracefulErrorHandling() {
         userMessage = 'Service temporarily unavailable. Please try again in a few minutes.';
         shouldRetry = true;
       } else if (error instanceof MpesaResponseError) {
-        const mpesaError = error as MpesaResponseError;
-        
-        if (mpesaError.responseCode === '500.001.1001') {
+        if (error.responseCode === '500.001.1001') {
           userMessage = 'Insufficient funds. Please top up and try again.';
-        } else if (mpesaError.statusCode === 401) {
+        } else if (error.statusCode === 401) {
           userMessage = 'Service configuration error. Please contact support.';
         } else {
-          userMessage = `Payment failed: ${mpesaError.message}`;
+          userMessage = `Payment failed: ${error.message}`;
         }
-        
+
         shouldRetry = false;
       }
-      
+
       console.error('Error processing payment:', error);
-      
+
       return {
         success: false,
         message: userMessage,
@@ -150,34 +147,35 @@ async function example4_GracefulErrorHandling() {
       };
     }
   }
-  
+
   const result = await processPayment(100, '254712345678', 'ORD-123');
   console.log('Payment result:', result);
 }
 
-async function example5_LoggingAndMonitoring() {
+async function example5_LoggingAndMonitoring(): Promise<void> {
   console.log('\n=== Example 5: Error Logging for Monitoring ===\n');
-  
-  function logError(error: any, context: Record<string, any>) {
-    const errorLog = {
+
+  function logError(error: unknown, context: Record<string, unknown>): void {
+    const err = error instanceof Error ? error : new Error(String(error));
+    const errorLog: Record<string, unknown> = {
       timestamp: new Date().toISOString(),
-      errorType: error.constructor.name,
-      message: error.message,
+      errorType: err.constructor.name,
+      message: err.message,
       context,
     };
-    
+
     if (error instanceof MpesaError) {
-      errorLog['statusCode'] = error.statusCode;
-      errorLog['details'] = error.details;
+      errorLog.statusCode = error.statusCode;
+      errorLog.details = error.details;
     }
-    
+
     if (error instanceof MpesaResponseError) {
-      errorLog['responseCode'] = error.responseCode;
+      errorLog.responseCode = error.responseCode;
     }
-    
+
     console.log('📝 Error Log:', JSON.stringify(errorLog, null, 2));
   }
-  
+
   try {
     await mpesa.stkPush({
       amount: 100,
@@ -185,7 +183,7 @@ async function example5_LoggingAndMonitoring() {
       accountReference: 'TEST',
       transactionDesc: 'Test',
     });
-  } catch (error) {
+  } catch (error: unknown) {
     logError(error, {
       operation: 'stkPush',
       userId: 'user123',
@@ -194,13 +192,13 @@ async function example5_LoggingAndMonitoring() {
   }
 }
 
-async function runAllExamples() {
+async function runAllExamples(): Promise<void> {
   await example1_BasicErrorHandling();
   await example2_SpecificErrorTypes();
   await example3_RetryLogicDemo();
   await example4_GracefulErrorHandling();
   await example5_LoggingAndMonitoring();
-  
+
   console.log('\n✅ All error handling examples completed!\n');
 }
 

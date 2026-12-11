@@ -18,6 +18,37 @@ export interface MpesaWebhookJob {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * Minimal logger contract. Compatible with `console`, Pino (`logger.info(msg, ...args)`)
+ * and Winston (`logger.info(message, ...meta)`).
+ */
+export interface WebhookQueueLogger {
+  info(message: string, ...meta: unknown[]): void;
+  error(message: string, ...meta: unknown[]): void;
+}
+
+/** Default logger: forwards to `console` (preserves pre-2.0.1 output). */
+export const consoleWebhookLogger: WebhookQueueLogger = {
+  info: (message, ...meta) => console.log(message, ...meta),
+  error: (message, ...meta) => console.error(message, ...meta),
+};
+
+/** No-op logger that discards all output. */
+export const silentWebhookLogger: WebhookQueueLogger = {
+  info: () => undefined,
+  error: () => undefined,
+};
+
+/**
+ * Normalizes the `logger` option: `undefined` → console, `false` → silent, otherwise the given logger.
+ */
+export function resolveWebhookLogger(logger?: WebhookQueueLogger | false): WebhookQueueLogger {
+  if (logger === false) {
+    return silentWebhookLogger;
+  }
+  return logger ?? consoleWebhookLogger;
+}
+
 export interface WebhookQueueOptions {
   redis?: {
     host?: string;
@@ -29,6 +60,11 @@ export interface WebhookQueueOptions {
   concurrency?: number;
   removeOnComplete?: boolean | number;
   removeOnFail?: boolean | number;
+  /**
+   * Where queue/worker logs go. Defaults to `console`.
+   * Pass a Pino/Winston instance to route logs, or `false` to silence them entirely.
+   */
+  logger?: WebhookQueueLogger | false;
 }
 
 /**
@@ -42,6 +78,8 @@ export class MpesaWebhookQueue {
   private queueEventsConnection: Redis;
   private connection: Redis;
   private readonly defaultConcurrency: number;
+  /** Logger used by the queue, worker and (by default) `mpesaQueueMiddleware`. */
+  public readonly logger: WebhookQueueLogger;
 
   constructor(options: WebhookQueueOptions = {}) {
     const {
@@ -50,9 +88,11 @@ export class MpesaWebhookQueue {
       concurrency = 5,
       removeOnComplete = 100,
       removeOnFail = false,
+      logger,
     } = options;
 
     this.defaultConcurrency = concurrency;
+    this.logger = resolveWebhookLogger(logger);
 
     // Create base Redis connection
     this.connection = new Redis({
@@ -120,7 +160,7 @@ export class MpesaWebhookQueue {
     this.worker = new Worker<MpesaWebhookJob>(
       this.queue.name,
       async (job) => {
-        console.log(`Processing webhook job ${job.id} (${job.data.type})`);
+        this.logger.info(`Processing webhook job ${job.id} (${job.data.type})`);
         await handler(job.data);
       },
       {
@@ -130,11 +170,11 @@ export class MpesaWebhookQueue {
     );
 
     this.worker.on('completed', (job) => {
-      console.log(`✅ Job ${job.id} completed successfully`);
+      this.logger.info(`✅ Job ${job.id} completed successfully`);
     });
 
     this.worker.on('failed', (job, error) => {
-      console.error(`❌ Job ${job?.id} failed:`, error.message);
+      this.logger.error(`❌ Job ${job?.id} failed:`, error.message);
     });
   }
 
@@ -207,15 +247,15 @@ export class MpesaWebhookQueue {
 
   private setupEventListeners(): void {
     this.queueEvents.on('completed', ({ jobId }) => {
-      console.log(`📨 Webhook ${jobId} processed successfully`);
+      this.logger.info(`📨 Webhook ${jobId} processed successfully`);
     });
 
     this.queueEvents.on('failed', ({ jobId, failedReason }) => {
-      console.error(`📨 Webhook ${jobId} processing failed:`, failedReason);
+      this.logger.error(`📨 Webhook ${jobId} processing failed:`, failedReason);
     });
 
     this.queueEvents.on('progress', ({ jobId, data }) => {
-      console.log(`📨 Webhook ${jobId} progress:`, data);
+      this.logger.info(`📨 Webhook ${jobId} progress:`, data);
     });
   }
 }
@@ -248,9 +288,16 @@ function detectWebhookType(req: Request): MpesaWebhookJob['type'] {
 }
 
 /**
- * Express Middleware with Queue Integration
+ * Express Middleware with Queue Integration.
+ * Logs via `options.logger` (falls back to the queue's logger).
  */
-export function mpesaQueueMiddleware(webhookQueue: MpesaWebhookQueue) {
+export function mpesaQueueMiddleware(
+  webhookQueue: MpesaWebhookQueue,
+  options: { logger?: WebhookQueueLogger | false } = {},
+) {
+  const logger =
+    options.logger === undefined ? webhookQueue.logger : resolveWebhookLogger(options.logger);
+
   return async (req: Request, res: Response): Promise<void> => {
     try {
       const type = detectWebhookType(req);
@@ -268,7 +315,7 @@ export function mpesaQueueMiddleware(webhookQueue: MpesaWebhookQueue) {
         QueueJobId: jobId,
       });
     } catch (error) {
-      console.error('Queue middleware error:', error);
+      logger.error('Queue middleware error:', error);
       res.status(500).json({
         ResultCode: 1,
         ResultDesc: 'Internal server error',
@@ -277,44 +324,52 @@ export function mpesaQueueMiddleware(webhookQueue: MpesaWebhookQueue) {
   };
 }
 
-export async function processWebhook(job: MpesaWebhookJob): Promise<void> {
+/**
+ * Reference job handler that only logs each webhook. Replace it with your own handler
+ * (e.g. `queue.startProcessing(myHandler)`) that updates orders after verifying the payment.
+ */
+export async function processWebhook(
+  job: MpesaWebhookJob,
+  logger: WebhookQueueLogger | false = consoleWebhookLogger,
+): Promise<void> {
+  const log = resolveWebhookLogger(logger);
   const { type, payload, timestamp } = job;
 
-  console.log(`Processing ${type} webhook from ${new Date(timestamp).toISOString()}`);
+  log.info(`Processing ${type} webhook from ${new Date(timestamp).toISOString()}`);
 
   try {
     switch (type) {
       case 'stk_callback':
-        await handleSTKCallback(payload);
+        await handleSTKCallback(payload, log);
         break;
       case 'c2b_callback':
-        await handleC2BCallback(payload);
+        await handleC2BCallback(payload, log);
         break;
       case 'b2c_result':
-        await handleB2CResult(payload);
+        await handleB2CResult(payload, log);
         break;
       case 'timeout':
-        await handleTimeout(payload);
+        await handleTimeout(payload, log);
         break;
     }
   } catch (error) {
-    console.error(`Error processing ${type}:`, error);
+    log.error(`Error processing ${type}:`, error);
     throw error; // Let BullMQ handle retries
   }
 }
 
-async function handleSTKCallback(payload: WebhookPayload): Promise<void> {
-  console.log('STK Callback:', payload);
+async function handleSTKCallback(payload: WebhookPayload, log: WebhookQueueLogger): Promise<void> {
+  log.info('STK Callback:', payload);
 }
 
-async function handleC2BCallback(payload: WebhookPayload): Promise<void> {
-  console.log('C2B Callback:', payload);
+async function handleC2BCallback(payload: WebhookPayload, log: WebhookQueueLogger): Promise<void> {
+  log.info('C2B Callback:', payload);
 }
 
-async function handleB2CResult(payload: WebhookPayload): Promise<void> {
-  console.log('B2C Result:', payload);
+async function handleB2CResult(payload: WebhookPayload, log: WebhookQueueLogger): Promise<void> {
+  log.info('B2C Result:', payload);
 }
 
-async function handleTimeout(payload: WebhookPayload): Promise<void> {
-  console.log('Timeout:', payload);
+async function handleTimeout(payload: WebhookPayload, log: WebhookQueueLogger): Promise<void> {
+  log.info('Timeout:', payload);
 }

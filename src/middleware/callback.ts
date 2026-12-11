@@ -17,13 +17,35 @@ export interface MpesaRequest extends Request {
   rawBody?: string | Buffer;
 }
 
+/**
+ * Security options for the callback middlewares.
+ *
+ * Safaricom Daraja does **not** sign callbacks. The protections that actually work are:
+ * 1. `secretToken` – embed a long random token in the callback URL you register
+ *    (e.g. `https://api.example.com/mpesa/callback?token=<secret>`) and reject requests without it.
+ * 2. `allowedIps` – only accept callbacks from Safaricom's published callback IP ranges
+ *    (make sure `req.ip` is correct behind proxies via Express `trust proxy`).
+ * 3. Before fulfilling an order, confirm the payment server-side with
+ *    `mpesa.stkQuery()` / `mpesa.transactionStatus()` instead of trusting the callback body alone.
+ */
 export interface MpesaMiddlewareOptions {
+  /**
+   * @deprecated Safaricom Daraja does not send HMAC signature headers, so enabling this
+   * rejects every genuine Daraja callback. Only use it behind your own signing proxy that
+   * adds an HMAC-SHA256 (base64) header. Prefer `secretToken` + `allowedIps` + `stkQuery`/`transactionStatus`.
+   */
   verifySignature?: boolean;
+  /** @deprecated Only used by the deprecated `verifySignature` option. */
   secretKey?: string;
+  /** @deprecated Only used by the deprecated `verifySignature` option. */
   signatureHeader?: string;
+  /** Allow-list of caller IPs (e.g. Safaricom's published callback IPs). */
   allowedIps?: string[];
+  /** Shared secret expected in the callback URL query (`tokenQueryParam`) or `tokenHeader`. */
   secretToken?: string;
+  /** Query parameter carrying the secret token. Defaults to `token`. */
   tokenQueryParam?: string;
+  /** Header carrying the secret token. Defaults to `x-mpesa-token`. */
   tokenHeader?: string;
 }
 
@@ -36,6 +58,10 @@ function timingSafeStringEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+/**
+ * @deprecated Safaricom Daraja does not sign callbacks, so there is no genuine signature to verify.
+ * Kept for backward compatibility and for setups with a custom signing proxy in front of the app.
+ */
 export function verifyCallbackSignature(
   payload: string | Buffer,
   signature: string,

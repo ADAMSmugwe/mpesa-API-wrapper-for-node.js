@@ -4,7 +4,7 @@ This guide will help you get started with the Adams MPesa SDK in just a few minu
 
 ## Prerequisites
 
-- Node.js 16 or higher
+- Node.js 18 or higher
 - NPM or Yarn
 - Safaricom Developer Account ([Sign up here](https://developer.safaricom.co.ke))
 
@@ -34,6 +34,8 @@ MPESA_CONSUMER_SECRET=your_consumer_secret_here
 MPESA_SHORTCODE=174379
 MPESA_PASSKEY=your_passkey_here
 MPESA_ENVIRONMENT=sandbox
+MPESA_CALLBACK_URL=https://yourdomain.com/api/mpesa/callback
+MPESA_CALLBACK_SECRET_TOKEN=your_random_callback_secret_token
 ```
 
 ## Step 4: Your First Payment
@@ -49,17 +51,18 @@ const mpesa = new Mpesa({
   consumerSecret: process.env.MPESA_CONSUMER_SECRET,
   shortcode: process.env.MPESA_SHORTCODE,
   passkey: process.env.MPESA_PASSKEY,
-  environment: process.env.MPESA_ENVIRONMENT,
+  environment: process.env.MPESA_ENVIRONMENT || 'sandbox',
+  callbackUrl: process.env.MPESA_CALLBACK_URL,
 });
 
 async function testPayment() {
   try {
     const response = await mpesa.stkPush({
       amount: 1,
-      phone: '254712345678', // Replace with your phone number
+      phone: '254708374149', // Replace with your phone number
       accountReference: 'Test Payment',
       transactionDesc: 'Testing MPesa SDK',
-      callbackUrl: 'https://yourdomain.com/callback', // Optional
+      callbackUrl: 'https://yourdomain.com/api/mpesa/callback', // Required unless set on MpesaConfig
     });
 
     console.log('Success! Check your phone for the payment prompt.');
@@ -80,30 +83,48 @@ node mpesa-test.js
 
 ## Step 5: Handle the Callback (Optional)
 
-If you're building a web application, create an endpoint to receive payment confirmations:
+Create a protected callback endpoint using `mpesaCallbackMiddleware` (`secretToken` + `allowedIps`) and confirm payment status with `mpesa.stkQuery()` before fulfilling an order:
 
 ```javascript
 const express = require('express');
-const app = express();
+const { Mpesa, mpesaCallbackMiddleware } = require('adams-mpesa-sdk');
 
+const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
 
-app.post('/api/mpesa/callback', (req, res) => {
-  const { Body } = req.body;
-  
-  if (Body.stkCallback) {
-    const { ResultCode, CheckoutRequestID, ResultDesc } = Body.stkCallback;
-    
-    if (ResultCode === 0) {
-      console.log('✅ Payment successful!', CheckoutRequestID);
-      // Update your database, send confirmation email, etc.
-    } else {
-      console.log('❌ Payment failed:', ResultDesc);
-    }
-  }
-  
-  res.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' });
+const mpesa = new Mpesa({
+  consumerKey: process.env.MPESA_CONSUMER_KEY,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET,
+  shortcode: process.env.MPESA_SHORTCODE,
+  passkey: process.env.MPESA_PASSKEY,
+  environment: process.env.MPESA_ENVIRONMENT || 'sandbox',
 });
+
+app.post(
+  '/api/mpesa/callback',
+  mpesaCallbackMiddleware({
+    secretToken: process.env.MPESA_CALLBACK_SECRET_TOKEN,
+  }),
+  async (req, res) => {
+    const callback = req.mpesa;
+
+    if (callback && callback.ResultCode === 0 && callback.CheckoutRequestID) {
+      const status = await mpesa.stkQuery({
+        checkoutRequestId: callback.CheckoutRequestID,
+      });
+
+      if (status.ResultCode === '0') {
+        console.log('✅ Payment verified & successful!', callback.CheckoutRequestID);
+        // Update your database, send confirmation email, etc.
+      }
+    } else if (callback) {
+      console.log('❌ Payment failed:', callback.ResultDesc);
+    }
+
+    res.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' });
+  },
+);
 
 app.listen(3000, () => {
   console.log('Server running on http://localhost:3000');
@@ -115,7 +136,7 @@ app.listen(3000, () => {
 For TypeScript projects:
 
 ```typescript
-import { Mpesa, StkPushRequest, StkPushResponse } from 'adams-mpesa-sdk';
+import Mpesa, { StkPushRequest, StkPushResponse } from 'adams-mpesa-sdk';
 
 const mpesa = new Mpesa({
   consumerKey: process.env.MPESA_CONSUMER_KEY!,
@@ -123,6 +144,7 @@ const mpesa = new Mpesa({
   shortcode: process.env.MPESA_SHORTCODE!,
   passkey: process.env.MPESA_PASSKEY!,
   environment: 'sandbox',
+  callbackUrl: process.env.MPESA_CALLBACK_URL!,
 });
 
 async function initiatePayment(): Promise<StkPushResponse> {
@@ -138,45 +160,36 @@ async function initiatePayment(): Promise<StkPushResponse> {
 
 ## Testing in Sandbox
 
-For sandbox testing:
-
-1. Use the Safaricom sandbox credentials
-2. Use the test phone numbers provided by Safaricom
-3. Test paybill: `174379`
-4. You can simulate payments without real money
+1. Use your Safaricom sandbox credentials from the developer portal
+2. Use the sandbox test numbers provided by Safaricom (e.g. `254708374149`)
+3. Sandbox paybill shortcode: `174379`
+4. Amounts must be positive whole integers (`>= 1`)
 
 ## Common First-Time Issues
 
 ### Issue 1: "Invalid Access Token"
-**Solution:** Check your consumer key and secret are correct.
+**Solution:** Check your `consumerKey` and `consumerSecret` are correct.
 
 ### Issue 2: "The service request has not been accepted"
 **Solution:** Ensure your shortcode is registered for STK Push on the developer portal.
 
 ### Issue 3: Phone number error
-**Solution:** Use format `254712345678` (254 + 9 digits without leading zero).
+**Solution:** Use Kenyan mobile formats (`07XXXXXXXX`, `01XXXXXXXX`, `2547XXXXXXXX`, `+2547XXXXXXXX`).
 
 ### Issue 4: Callback not receiving data
-**Solution:** For local development, use ngrok or similar to expose your localhost:
+**Solution:** For local development, use ngrok or similar to expose your localhost over HTTPS:
 ```bash
 npx ngrok http 3000
-# Use the HTTPS URL as your callback URL
 ```
 
 ## Next Steps
 
 - Read the full [README.md](README.md) for all features
-- Check out [examples.ts](examples.ts) for more use cases
-- Learn about [error handling](README.md#error-handling)
-- Explore [B2C payments](README.md#b2c-business-to-customer)
-- Set up [C2B](README.md#c2b-customer-to-business)
+- Browse runnable examples in [examples/](examples/README.md)
+- Learn about [Error Handling](README.md#error-handling) and [Callback Handling](README.md#callback-handling)
 
 ## Need Help?
 
 - 📖 [Full Documentation](README.md)
-- 🐛 [Report Issues](https://github.com/yourusername/adams-mpesa-sdk/issues)
+- 🐛 [Report Issues](https://github.com/ADAMSmugwe/mpesa-API-wrapper-for-node.js/issues)
 - 💬 [Safaricom API Docs](https://developer.safaricom.co.ke/Documentation)
-
----
-
-Happy coding! 🚀

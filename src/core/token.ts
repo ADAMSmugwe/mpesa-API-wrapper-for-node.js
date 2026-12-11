@@ -3,6 +3,7 @@ import { TokenResponse, CachedToken, MpesaConfig } from './types';
 import { MpesaAuthError, MpesaResponseError } from './errors';
 import { executeWithRetry } from './client';
 import { MemoryTokenStorage, TokenStorage } from './token-storage';
+import { resolveCredentials } from './config';
 
 export class TokenManager {
   private cachedToken: CachedToken | null = null;
@@ -57,8 +58,8 @@ export class TokenManager {
   }
 
   private async generateToken(): Promise<string> {
-    const { cKey, cSecret } = this.config;
-    const credentials = Buffer.from(`${cKey}:${cSecret}`).toString('base64');
+    const { consumerKey, consumerSecret } = resolveCredentials(this.config);
+    const credentials = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
 
     try {
       const response = await this.httpClient.get<TokenResponse>(

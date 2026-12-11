@@ -1,4 +1,4 @@
-import pkg from './dist/index.js';
+import pkg from '../dist/index.js';
 const { default: Mpesa } = pkg;
 import dotenv from 'dotenv';
 

@@ -3,11 +3,29 @@ import { TokenStorage } from './token-storage';
 export type MpesaEnvironment = 'sandbox' | 'production';
 
 export interface MpesaConfig {
-  cKey: string;
-  cSecret: string;
+  /**
+   * Daraja app Consumer Key (from https://developer.safaricom.co.ke).
+   * Required unless the deprecated `cKey` alias is provided.
+   */
+  consumerKey?: string;
+  /**
+   * Daraja app Consumer Secret.
+   * Required unless the deprecated `cSecret` alias is provided.
+   */
+  consumerSecret?: string;
+  /**
+   * Target Daraja environment.
+   * Required unless the deprecated `env` alias is provided.
+   */
+  environment?: MpesaEnvironment;
+  /** @deprecated Use `consumerKey` instead. Kept for backward compatibility with v2.0.0. */
+  cKey?: string;
+  /** @deprecated Use `consumerSecret` instead. Kept for backward compatibility with v2.0.0. */
+  cSecret?: string;
+  /** @deprecated Use `environment` instead. Kept for backward compatibility with v2.0.0. */
+  env?: MpesaEnvironment;
   shortcode: string;
   passkey: string;
-  env: MpesaEnvironment;
   initiatorName?: string;
   securityCredential?: string;
   autoRefreshToken?: boolean;
@@ -17,6 +35,16 @@ export interface MpesaConfig {
   callbackUrl?: string;
   resultUrl?: string;
   timeoutUrl?: string;
+}
+
+/**
+ * Credentials/environment after resolving canonical fields and deprecated aliases.
+ * Canonical fields always win when both are provided.
+ */
+export interface ResolvedMpesaCredentials {
+  consumerKey: string | undefined;
+  consumerSecret: string | undefined;
+  environment: MpesaEnvironment | undefined;
 }
 
 export interface TokenResponse {

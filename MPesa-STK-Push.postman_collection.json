@@ -1,14 +1,14 @@
 {
   "info": {
-    "name": "MPesa STK Push - Production",
-    "description": "Collection for testing MPesa STK Push (CustomerBuyGoodsOnline) on production.",
+    "name": "MPesa STK Push - Sandbox",
+    "description": "Collection for testing MPesa STK Push (CustomerBuyGoodsOnline) on Safaricom Daraja Sandbox.",
     "_postman_id": "mpesa-stk-push-collection",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "base_url",
-      "value": "https://api.safaricom.co.ke",
+      "value": "https://sandbox.safaricom.co.ke",
       "type": "string"
     },
     {
@@ -23,7 +23,7 @@
     },
     {
       "key": "shortcode",
-      "value": "<YOUR_SHORTCODE>",
+      "value": "174379",
       "type": "string"
     },
     {

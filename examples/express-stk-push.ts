@@ -1,5 +1,5 @@
 import express from 'express';
-import Mpesa from '../src/index';
+import Mpesa from 'adams-mpesa-sdk';
 import 'dotenv/config';
 
 const app = express();
@@ -15,13 +15,19 @@ const mpesa = new Mpesa({
 
 app.post('/api/payment/initiate', async (req, res) => {
   try {
-    const { amount, phone, accountReference, description } = req.body;
+    const { amount, phone, accountReference, description } = req.body as {
+      amount?: number;
+      phone?: string;
+      accountReference?: string;
+      description?: string;
+    };
 
     if (!amount || !phone || !accountReference) {
-      return res.status(400).json({
+      res.status(400).json({
         success: false,
         message: 'Missing required fields: amount, phone, accountReference',
       });
+      return;
     }
 
     const response = await mpesa.stkPush({
@@ -29,7 +35,7 @@ app.post('/api/payment/initiate', async (req, res) => {
       phone,
       accountReference,
       transactionDesc: description || 'Payment',
-      callbackUrl: process.env.CALLBACK_URL || 'https://yourdomain.com/api/payment/callback',
+      callbackUrl: process.env.MPESA_CALLBACK_URL || 'https://yourdomain.com/api/payment/callback',
     });
 
     res.json({
@@ -43,13 +49,14 @@ app.post('/api/payment/initiate', async (req, res) => {
         customerMessage: response.CustomerMessage,
       },
     });
-  } catch (error: any) {
-    console.error('Payment initiation error:', error);
-    
+  } catch (error: unknown) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    console.error('Payment initiation error:', err);
+
     res.status(500).json({
       success: false,
-      message: error.message || 'Failed to initiate payment',
-      error: error.name,
+      message: err.message || 'Failed to initiate payment',
+      error: err.name,
     });
   }
 });
@@ -71,12 +78,13 @@ app.get('/api/payment/:checkoutRequestId/status', async (req, res) => {
         checkoutRequestId: response.CheckoutRequestID,
       },
     });
-  } catch (error: any) {
-    console.error('Payment query error:', error);
-    
+  } catch (error: unknown) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    console.error('Payment query error:', err);
+
     res.status(500).json({
       success: false,
-      message: error.message || 'Failed to query payment status',
+      message: err.message || 'Failed to query payment status',
     });
   }
 });
@@ -86,5 +94,7 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`✅ Express server running on port ${PORT}`);
   console.log(`📱 STK Push endpoint: POST http://localhost:${PORT}/api/payment/initiate`);
-  console.log(`📊 Query status endpoint: GET http://localhost:${PORT}/api/payment/:checkoutRequestId/status`);
+  console.log(
+    `📊 Query status endpoint: GET http://localhost:${PORT}/api/payment/:checkoutRequestId/status`,
+  );
 });

@@ -6,7 +6,7 @@
 
 A production-ready, type-safe Node.js client for the Safaricom M-Pesa Daraja API. Supports dual CommonJS and ESM modules, OAuth2 token lifecycle management with pluggable storage adapters, safe exponential-backoff retries, RSA security credential encryption, hardened Express callback middleware, and an interactive CLI (`mpesa-cli`).
 
-[Quick Start](#quick-start) • [Buy Goods & Till Numbers](#buy-goods--till-numbers) • [Token Storage](#token-storage) • [RSA Security Credentials](#rsa-security-credentials) • [Callback Handling](#callback-handling) • [Error Handling](#error-handling) • [Configuration](#configuration) • [CLI](#cli-mpesa-cli)
+[Quick Start](#quick-start) • [Supported & Roadmap Daraja APIs](#supported--roadmap-daraja-apis) • [Buy Goods & Till Numbers](#buy-goods--till-numbers) • [Token Storage](#token-storage) • [RSA Security Credentials](#rsa-security-credentials) • [Callback Handling](#callback-handling) • [Error Handling](#error-handling) • [Configuration](#configuration) • [CLI](#cli-mpesa-cli)
 
 ---
 
@@ -27,6 +27,28 @@ Only install these if you use the corresponding optional integrations:
 
 ---
 
+## Supported & Roadmap Daraja APIs
+
+| Daraja API / Feature | Status | SDK Method / Export |
+| :--- | :--- | :--- |
+| OAuth2 Token Generation & Caching | ✅ Supported | `getAccessToken()`, `refreshAccessToken()`, `clearTokenCache()`, `getTokenExpiry()` |
+| Lipa Na M-Pesa Online (STK Push) | ✅ Supported | `stkPush()` (PayBill & Buy Goods Till Numbers) |
+| STK Push Status Query | ✅ Supported | `stkQuery()` |
+| C2B Register URLs (v2 default / v1) | ✅ Supported | `c2bRegister()` |
+| C2B Simulate Payment (Sandbox) | ✅ Supported | `c2bSimulate()` |
+| B2C Payment Request | ✅ Supported | `b2c()` |
+| Transaction Status Query | ✅ Supported | `transactionStatus()` |
+| Express Callback Middleware | ✅ Supported | `mpesaCallbackMiddleware()`, `c2bCallbackMiddleware()` |
+| RSA Security Credential Encryption | ✅ Supported | `generateSecurityCredential(initiatorPassword, publicKeyCert)` |
+| CLI Tool | ✅ Supported | `mpesa-cli` |
+| BullMQ Webhook Queue (Optional) | ✅ Supported | `MpesaWebhookQueue`, `mpesaQueueMiddleware()` |
+| Account Balance Query | 🗺️ Roadmap | Planned |
+| Transaction Reversal | 🗺️ Roadmap | Planned |
+| Business to Business (B2B) | 🗺️ Roadmap | Planned |
+| Dynamic QR Code | 🗺️ Roadmap | Planned |
+
+---
+
 ## Quick Start
 
 ### Dual CJS / ESM Initialization
@@ -36,11 +58,11 @@ Only install these if you use the corresponding optional integrations:
 import Mpesa from 'adams-mpesa-sdk';
 
 const mpesa = new Mpesa({
-  cKey: process.env.MPESA_CONSUMER_KEY!,
-  cSecret: process.env.MPESA_CONSUMER_SECRET!,
+  consumerKey: process.env.MPESA_CONSUMER_KEY!,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET!,
   shortcode: process.env.MPESA_SHORTCODE!,
   passkey: process.env.MPESA_PASSKEY!,
-  env: 'sandbox', // 'sandbox' | 'production'
+  environment: 'sandbox', // 'sandbox' | 'production'
   callbackUrl: 'https://api.example.com/hooks/mpesa',
 });
 ```
@@ -50,13 +72,15 @@ const mpesa = new Mpesa({
 const { Mpesa } = require('adams-mpesa-sdk');
 
 const mpesa = new Mpesa({
-  cKey: process.env.MPESA_CONSUMER_KEY,
-  cSecret: process.env.MPESA_CONSUMER_SECRET,
+  consumerKey: process.env.MPESA_CONSUMER_KEY,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET,
   shortcode: process.env.MPESA_SHORTCODE,
   passkey: process.env.MPESA_PASSKEY,
-  env: 'sandbox',
+  environment: 'sandbox',
 });
 ```
+
+> **Backward Compatibility:** Deprecated v2.0.0 config aliases `cKey`, `cSecret`, and `env` are still accepted, though `consumerKey`, `consumerSecret`, and `environment` take precedence and are recommended for all new code.
 
 ### STK Push (Lipa Na M-Pesa Online)
 
@@ -109,11 +133,11 @@ Tokens are cached in memory by default (`MemoryTokenStorage`) and refreshed 60 s
 import Mpesa, { FileTokenStorage, RedisTokenStorage } from 'adams-mpesa-sdk';
 
 const mpesaWithFile = new Mpesa({
-  cKey: process.env.MPESA_CONSUMER_KEY!,
-  cSecret: process.env.MPESA_CONSUMER_SECRET!,
+  consumerKey: process.env.MPESA_CONSUMER_KEY!,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET!,
   shortcode: process.env.MPESA_SHORTCODE!,
   passkey: process.env.MPESA_PASSKEY!,
-  env: 'production',
+  environment: 'production',
   tokenStorage: new FileTokenStorage('.mpesa-token.json'),
 });
 
@@ -138,11 +162,11 @@ const securityCredential = generateSecurityCredential(
 );
 
 const mpesa = new Mpesa({
-  cKey: process.env.MPESA_CONSUMER_KEY!,
-  cSecret: process.env.MPESA_CONSUMER_SECRET!,
+  consumerKey: process.env.MPESA_CONSUMER_KEY!,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET!,
   shortcode: process.env.MPESA_SHORTCODE!,
   passkey: process.env.MPESA_PASSKEY!,
-  env: 'production',
+  environment: 'production',
   initiatorName: process.env.MPESA_INITIATOR_NAME!,
   securityCredential,
   resultUrl: 'https://api.example.com/mpesa/result',
@@ -154,43 +178,55 @@ const mpesa = new Mpesa({
 
 ## Callback Handling
 
-The SDK includes Express middleware for STK Push (`mpesaCallbackMiddleware`) and C2B (`c2bCallbackMiddleware`) callbacks with optional IP allowlisting, shared secret token verification, and constant-time HMAC-SHA256 signature verification (preferring `req.rawBody` over `JSON.stringify(req.body)`).
+Safaricom Daraja **does not sign webhook callbacks with HMAC headers**. To protect your callback endpoints in production, combine these **three real Daraja protections**:
+
+1. **`secretToken`:** Embed a high-entropy random token in the callback URL registered with Daraja (e.g. `https://api.example.com/hooks/mpesa?token=<secret>` or via `x-mpesa-token`) and validate it in constant time.
+2. **`allowedIps`:** Allow-list Safaricom's published callback IP addresses (ensure `app.set('trust proxy', 1)` is configured when running behind Nginx, Cloudflare, or a load balancer).
+3. **Server-side verification:** Before fulfilling any order, confirm the payment directly with Daraja using `mpesa.stkQuery()` or `mpesa.transactionStatus()` rather than trusting the webhook body alone.
 
 ```typescript
 import express from 'express';
-import { mpesaCallbackMiddleware, MpesaRequest } from 'adams-mpesa-sdk';
+import Mpesa, { mpesaCallbackMiddleware, MpesaRequest } from 'adams-mpesa-sdk';
 
 const app = express();
+app.set('trust proxy', 1);
+app.use(express.json());
 
-// Capture rawBody for exact HMAC verification
-app.use(
-  express.json({
-    verify: (req: MpesaRequest, _res, buf) => {
-      req.rawBody = buf;
-    },
-  }),
-);
+const mpesa = new Mpesa({
+  consumerKey: process.env.MPESA_CONSUMER_KEY!,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET!,
+  shortcode: process.env.MPESA_SHORTCODE!,
+  passkey: process.env.MPESA_PASSKEY!,
+  environment: 'production',
+});
 
 app.post(
   '/hooks/mpesa',
   mpesaCallbackMiddleware({
-    verifySignature: true,
-    secretKey: process.env.MPESA_WEBHOOK_SECRET!,
+    secretToken: process.env.MPESA_CALLBACK_SECRET_TOKEN,
     allowedIps: ['196.201.214.200'],
-    secretToken: process.env.MPESA_CALLBACK_TOKEN,
   }),
-  (req: MpesaRequest, res) => {
-    const { mpesa } = req;
+  async (req: MpesaRequest, res) => {
+    const callback = req.mpesa;
 
-    if (mpesa?.ResultCode === 0) {
-      const { Amount, MpesaReceiptNumber, PhoneNumber } = mpesa.metadata ?? {};
-      console.log({ Amount, MpesaReceiptNumber, PhoneNumber });
+    if (callback?.ResultCode === 0 && callback.CheckoutRequestID) {
+      // Confirm transaction status directly with Daraja before fulfilling the order
+      const status = await mpesa.stkQuery({
+        checkoutRequestId: callback.CheckoutRequestID,
+      });
+
+      if (status.ResultCode === '0') {
+        const { Amount, MpesaReceiptNumber, PhoneNumber } = callback.metadata ?? {};
+        console.log({ Amount, MpesaReceiptNumber, PhoneNumber });
+      }
     }
 
     res.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' });
   },
 );
 ```
+
+> **Note (`@deprecated` HMAC options):** `verifySignature`, `secretKey`, `signatureHeader`, and `verifyCallbackSignature()` are marked `@deprecated` because Daraja does not emit HMAC headers. Only enable `verifySignature` if your app sits behind a custom signing proxy that injects an `HMAC-SHA256` (base64) header.
 
 ---
 
@@ -211,6 +247,7 @@ try {
     amount: 100,
     phone: '0712345678',
     accountReference: 'INV-001',
+    callbackUrl: 'https://api.example.com/hooks/mpesa',
   });
 } catch (error) {
   if (error instanceof MpesaAuthError) {
@@ -230,11 +267,11 @@ try {
 
 | Property | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `cKey` | `string` | Required | Daraja Consumer Key. |
-| `cSecret` | `string` | Required | Daraja Consumer Secret. |
+| `consumerKey` | `string` | Required* | Daraja Consumer Key (`cKey` deprecated alias supported). |
+| `consumerSecret` | `string` | Required* | Daraja Consumer Secret (`cSecret` deprecated alias supported). |
+| `environment` | `'sandbox' \| 'production'` | Required* | Safaricom Daraja environment (`env` deprecated alias supported). |
 | `shortcode` | `string` | Required | Business Shortcode (5–7 digits). |
 | `passkey` | `string` | Required | Lipa Na M-Pesa Online Passkey. |
-| `env` | `'sandbox' \| 'production'` | Required | Safaricom Daraja environment. |
 | `maxRetries` | `number` | `3` | Retries for 5xx/429 responses (and idempotent network timeouts). Supports `0`. |
 | `timeout` | `number` | `30000` | Request timeout in milliseconds. |
 | `autoRefreshToken` | `boolean` | `true` | Automatically refreshes token before/upon expiration. |
@@ -272,6 +309,11 @@ For live sandbox testing:
 3. Run `npm run test:live`
 
 ---
+
+## Security & Contributing
+
+- **Security Policy:** See [SECURITY.md](SECURITY.md) for private vulnerability disclosure instructions.
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, testing, and PR guidelines.
 
 **Author**: [Adams Mugwe](https://github.com/ADAMSmugwe)  
 **License**: MIT

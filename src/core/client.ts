@@ -9,6 +9,7 @@ import {
   MaxRetriesExceededError,
 } from './errors';
 import { calculateBackoff, sleep } from './utils';
+import { resolveCredentials } from './config';
 
 const BASE_URLS = {
   sandbox: 'https://sandbox.safaricom.co.ke',
@@ -20,7 +21,7 @@ export function getBaseUrl(env: MpesaEnvironment): string {
 }
 
 export function createHttpClient(config: MpesaConfig): AxiosInstance {
-  const baseURL = getBaseUrl(config.env);
+  const baseURL = getBaseUrl(resolveCredentials(config).environment ?? 'sandbox');
   const timeout = config.timeout ?? 30000;
 
   const instance = axios.create({

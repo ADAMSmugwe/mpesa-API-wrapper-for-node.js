@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "rootDir": "..",
+    "baseUrl": ".",
+    "paths": {
+      "adams-mpesa-sdk": ["../src/index.ts"]
+    }
+  },
+  "include": ["./**/*.ts", "./ambient.d.ts"],
+  "exclude": ["../node_modules", "../dist"]
+}

@@ -1,18 +1,24 @@
 /**
  * MPesa Module for NestJS
- * 
+ *
  * Installation:
  * npm install adams-mpesa-sdk @nestjs/config
- * 
+ *
  * Usage:
  * 1. Import MpesaModule in your app.module.ts
  * 2. Inject MpesaService in your controllers/services
  * 3. Use the service methods to interact with MPesa API
  */
 
-import { Module, Injectable, Controller, Post, Get, Body, Param, Query } from '@nestjs/common';
+import { Module, Injectable, Controller, Post, Get, Body, Param } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Mpesa, { StkPushRequest, StkQueryRequest } from 'adams-mpesa-sdk';
+import Mpesa, {
+  B2CRequest,
+  C2BRegisterRequest,
+  MpesaCallback,
+  StkPushRequest,
+  StkQueryRequest,
+} from 'adams-mpesa-sdk';
 
 /**
  * MPesa Service
@@ -28,7 +34,9 @@ export class MpesaService {
       consumerSecret: this.configService.get<string>('MPESA_CONSUMER_SECRET')!,
       shortcode: this.configService.get<string>('MPESA_SHORTCODE')!,
       passkey: this.configService.get<string>('MPESA_PASSKEY')!,
-      environment: this.configService.get<'sandbox' | 'production'>('MPESA_ENVIRONMENT') || 'sandbox',
+      environment:
+        this.configService.get<'sandbox' | 'production'>('MPESA_ENVIRONMENT') || 'sandbox',
+      callbackUrl: this.configService.get<string>('MPESA_CALLBACK_URL'),
     });
   }
 
@@ -40,11 +48,11 @@ export class MpesaService {
     return await this.mpesa.stkQuery(request);
   }
 
-  async sendB2C(params: any) {
+  async sendB2C(params: B2CRequest) {
     return await this.mpesa.b2c(params);
   }
 
-  async registerC2BUrls(params: any) {
+  async registerC2BUrls(params: C2BRegisterRequest) {
     return await this.mpesa.c2bRegister(params);
   }
 
@@ -63,12 +71,13 @@ export class MpesaController {
 
   @Post('stk-push')
   async initiatePayment(
-    @Body() body: {
+    @Body()
+    body: {
       amount: number;
       phone: string;
       accountReference: string;
       description?: string;
-    }
+    },
   ) {
     try {
       const response = await this.mpesaService.initiateSTKPush({
@@ -83,10 +92,10 @@ export class MpesaController {
         message: 'STK Push initiated successfully',
         data: response,
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
       return {
         success: false,
-        message: error.message,
+        message: error instanceof Error ? error.message : String(error),
       };
     }
   }
@@ -102,27 +111,23 @@ export class MpesaController {
         success: true,
         data: response,
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
       return {
         success: false,
-        message: error.message,
+        message: error instanceof Error ? error.message : String(error),
       };
     }
   }
 
   @Post('callback/stk')
-  async handleSTKCallback(@Body() body: any) {
-    // Process STK Push callback
-    const { Body: callbackBody } = body;
-    const { stkCallback } = callbackBody;
+  async handleSTKCallback(@Body() body: MpesaCallback) {
+    const { stkCallback } = body.Body;
 
-    if (stkCallback.ResultCode === 0) {
-      // Payment successful
+    if (stkCallback?.ResultCode === 0) {
+      // Confirm with `this.mpesaService.querySTKPush` before fulfilling orders
       console.log('Payment successful:', stkCallback);
-      // TODO: Update your database, send notifications, etc.
     } else {
-      // Payment failed
-      console.log('Payment failed:', stkCallback.ResultDesc);
+      console.log('Payment failed:', stkCallback?.ResultDesc);
     }
 
     return {
@@ -132,12 +137,10 @@ export class MpesaController {
   }
 
   @Post('callback/c2b-validation')
-  async handleC2BValidation(@Body() body: any) {
-    // Validate C2B payment
+  async handleC2BValidation(@Body() body: Record<string, unknown>) {
     console.log('C2B Validation:', body);
 
-    // Perform validation logic
-    const isValid = true; // Your validation logic here
+    const isValid = true;
 
     if (isValid) {
       return {
@@ -153,11 +156,8 @@ export class MpesaController {
   }
 
   @Post('callback/c2b-confirmation')
-  async handleC2BConfirmation(@Body() body: any) {
-    // Process C2B payment confirmation
+  async handleC2BConfirmation(@Body() body: Record<string, unknown>) {
     console.log('C2B Confirmation:', body);
-
-    // TODO: Save to database, update records, etc.
 
     return {
       ResultCode: 0,
@@ -177,21 +177,3 @@ export class MpesaController {
   exports: [MpesaService],
 })
 export class MpesaModule {}
-
-/**
- * Example app.module.ts:
- * 
- * import { Module } from '@nestjs/common';
- * import { ConfigModule } from '@nestjs/config';
- * import { MpesaModule } from './mpesa/mpesa.module';
- * 
- * @Module({
- *   imports: [
- *     ConfigModule.forRoot({
- *       isGlobal: true,
- *     }),
- *     MpesaModule,
- *   ],
- * })
- * export class AppModule {}
- */

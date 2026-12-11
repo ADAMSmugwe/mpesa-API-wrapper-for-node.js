@@ -34,8 +34,7 @@ npx ts-node examples/express-stk-push.ts
 ### 2. Callback Handling (`callback-handling.ts`)
 
 Comprehensive callback/webhook handling examples:
-- STK Push callbacks with middleware
-- Secure callbacks with signature verification
+- STK Push callbacks with middleware (`secretToken` + `allowedIps` + `stkQuery()` verification)
 - C2B validation endpoint
 - C2B confirmation endpoint
 - Automatic metadata extraction
@@ -46,10 +45,9 @@ npx ts-node examples/callback-handling.ts
 ```
 
 **Endpoints:**
-- `POST /api/mpesa/stk-callback` - STK Push callback
-- `POST /api/mpesa/stk-callback-secure` - Secure STK callback with signature verification
-- `POST /api/mpesa/c2b-validation` - C2B validation
-- `POST /api/mpesa/c2b-confirmation` - C2B confirmation
+- **Post:** `POST /api/mpesa/stk-callback` - STK Push callback (with `secretToken`, `allowedIps`, and `stkQuery()` verification)
+- **Post:** `POST /api/mpesa/c2b-validation` - C2B validation
+- **Post:** `POST /api/mpesa/c2b-confirmation` - C2B confirmation
 
 ### 3. Error Handling (`error-handling.ts`)
 
@@ -130,7 +128,8 @@ Use [ngrok](https://ngrok.com/) to expose your local server for callback testing
 ngrok http 3000
 
 # Update your .env with the ngrok URL
-CALLBACK_URL=https://your-ngrok-url.ngrok.io/api/mpesa/callback
+MPESA_CALLBACK_URL=https://your-ngrok-url.ngrok.io/api/mpesa/stk-callback
+MPESA_CALLBACK_SECRET_TOKEN=your_random_secret_token
 
 # Run your example
 npx ts-node examples/callback-handling.ts
