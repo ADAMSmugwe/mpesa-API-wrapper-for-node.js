@@ -6,7 +6,7 @@
 
 A production-ready, type-safe Node.js client for the Safaricom M-Pesa Daraja API. Supports dual CommonJS and ESM modules, OAuth2 token lifecycle management with pluggable storage adapters, safe exponential-backoff retries, RSA security credential encryption, hardened Express callback middleware, and an interactive CLI (`mpesa-cli`).
 
-[Quick Start](#quick-start) • [Supported & Roadmap Daraja APIs](#supported--roadmap-daraja-apis) • [Buy Goods & Till Numbers](#buy-goods--till-numbers) • [Token Storage](#token-storage) • [RSA Security Credentials](#rsa-security-credentials) • [Callback Handling](#callback-handling) • [Error Handling](#error-handling) • [Configuration](#configuration) • [CLI](#cli-mpesa-cli)
+[Quick Start](#quick-start) • [Supported & Roadmap Daraja APIs](#supported--roadmap-daraja-apis) • [Observability & Telemetry Hooks](#observability--telemetry-hooks) • [Framework-Agnostic Callback Parsers & ResultCodes](#framework-agnostic-callback-parsers--resultcodes) • [Multi-Tenant Usage (MpesaClientPool)](#multi-tenant-usage-mpesaclientpool) • [Configuration](#configuration) • [CLI](#cli-daraja--mpesa-cli)
 
 ---
 
@@ -263,6 +263,131 @@ app.post(
 
 ---
 
+## Observability & Telemetry Hooks
+
+Attach a structured `logger` (`MpesaLogger`) and/or `hooks` (`MpesaHooks`) to `MpesaConfig`. All logged payloads are automatically redacted via `sanitizeForLogging`, and exceptions inside user hooks or loggers never abort payment calls. Every request carries an auto-generated UUID correlation ID (`X-Request-ID`) or a custom `requestId` passed via `RequestOptions`.
+
+```typescript
+import Mpesa from 'daraja-ts';
+
+const mpesa = new Mpesa({
+  consumerKey: process.env.MPESA_CONSUMER_KEY!,
+  consumerSecret: process.env.MPESA_CONSUMER_SECRET!,
+  shortcode: process.env.MPESA_SHORTCODE!,
+  passkey: process.env.MPESA_PASSKEY!,
+  environment: 'production',
+  logger: {
+    info: (msg, meta) => console.log(msg, meta),
+    warn: (msg, meta) => console.warn(msg, meta),
+    error: (msg, meta) => console.error(msg, meta),
+  },
+  hooks: {
+    onRequest: ({ requestId, endpoint, attempt }) =>
+      metrics.increment('daraja.request', { endpoint, attempt, requestId }),
+    onResponse: ({ endpoint, statusCode, durationMs }) =>
+      metrics.timing('daraja.latency', durationMs, { endpoint, statusCode }),
+    onError: ({ endpoint, statusCode, requestId }) =>
+      metrics.increment('daraja.error', { endpoint, statusCode, requestId }),
+    onRetry: ({ endpoint, attempt, delayMs }) =>
+      metrics.increment('daraja.retry', { endpoint, attempt, delayMs }),
+    onTokenRefresh: ({ environment, expiresInSeconds, durationMs }) =>
+      metrics.timing('daraja.oauth_refresh', durationMs, { environment, expiresInSeconds }),
+  },
+});
+
+await mpesa.stkPush(
+  {
+    amount: 100,
+    phone: '0712345678',
+    accountReference: 'ORD-42',
+    callbackUrl: 'https://api.example.com/hooks/mpesa',
+  },
+  { requestId: 'ord-42-attempt-1', timeout: 15000 },
+);
+```
+
+---
+
+## Framework-Agnostic Callback Parsers & ResultCodes
+
+Use `verifyCallbackRequest`, `parseStkCallback`, `parseC2bCallback`, `parseDarajaResultCallback` (`parseB2cResult`, `parseB2bResult`, `parseReversalResult`, `parseAccountBalanceResult`, `parseTransactionStatusResult`), `parseQueueTimeoutCallback`, and `DARAJA_RESULT_CODES` helpers (`describeResultCode`, `isSuccessResult`, `isUserCancelledResult`, `isRetryableResult`) in **Next.js App Router**, **Fastify**, **Hono**, **NestJS**, or **AWS Lambda** without Express:
+
+```typescript
+// Next.js App Router: app/api/mpesa/callback/route.ts
+import { NextRequest, NextResponse } from 'next/server';
+import {
+  verifyCallbackRequest,
+  parseStkCallback,
+  describeResultCode,
+} from 'daraja-ts';
+
+export async function POST(request: NextRequest) {
+  const body = await request.json();
+  const check = verifyCallbackRequest(
+    {
+      headers: Object.fromEntries(request.headers.entries()),
+      query: Object.fromEntries(request.nextUrl.searchParams.entries()),
+      body,
+    },
+    { secretToken: process.env.MPESA_CALLBACK_SECRET_TOKEN },
+  );
+
+  if (!check.valid) {
+    return NextResponse.json({ ResultCode: 1, ResultDesc: check.reason }, { status: check.statusCode });
+  }
+
+  const parsed = parseStkCallback(body);
+  if (parsed.isSuccess) {
+    console.log('Paid:', parsed.amount, parsed.mpesaReceiptNumber);
+  } else {
+    console.log('Failed:', describeResultCode(parsed.resultCode));
+  }
+
+  return NextResponse.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+}
+```
+
+---
+
+## Multi-Tenant Usage (`MpesaClientPool`)
+
+Manage multiple merchant shortcodes/credentials with shared `RedisTokenStorage`, `MongoDBTokenStorage`, `MemoryTokenStorage`, or `FileTokenStorage`. Built-in storage adapters are automatically scoped with `environment:${sha256(consumerKey).slice(0, 16)}` so tenants never overwrite each other's OAuth tokens and plaintext consumer keys never appear in storage keys.
+
+```typescript
+import Redis from 'ioredis';
+import { MpesaClientPool, RedisTokenStorage } from 'daraja-ts';
+
+const pool = new MpesaClientPool({
+  tokenStorage: new RedisTokenStorage(new Redis(process.env.REDIS_URL!)),
+});
+
+pool.register('merchant-a', {
+  consumerKey: process.env.MERCHANT_A_KEY!,
+  consumerSecret: process.env.MERCHANT_A_SECRET!,
+  shortcode: '600111',
+  passkey: process.env.MERCHANT_A_PASSKEY!,
+  environment: 'production',
+});
+
+pool.register('merchant-b', {
+  consumerKey: process.env.MERCHANT_B_KEY!,
+  consumerSecret: process.env.MERCHANT_B_SECRET!,
+  shortcode: '600222',
+  passkey: process.env.MERCHANT_B_PASSKEY!,
+  environment: 'production',
+});
+
+const client = pool.get('merchant-a');
+await client.stkPush({
+  amount: 500,
+  phone: '0712345678',
+  accountReference: 'INV-99',
+  callbackUrl: 'https://api.example.com/hooks/merchant-a',
+});
+```
+
+---
+
 ## Error Handling
 
 The library exports granular custom error classes (`MpesaAuthError`, `MpesaResponseError`, `MpesaNetworkError`, `TimeoutError`, `MaxRetriesExceededError`, `ValidationError`, `InvalidPhoneNumberError`, `InvalidAmountError`, `InvalidUrlError`, `MissingConfigError`, `InvalidEnvironmentError`).
@@ -314,6 +439,8 @@ try {
 | `timeoutUrl` | `string` | `undefined` | Default HTTPS timeout URL for B2C and Transaction Status requests. |
 | `initiatorName` | `string` | `undefined` | Daraja API initiator username (for B2C / Transaction Status). |
 | `securityCredential` | `string` | `undefined` | RSA-encrypted initiator password from `generateSecurityCredential`. |
+| `logger` | `MpesaLogger` | `undefined` | Optional structured logger (`debug`, `info`, `warn`, `error`) with secret redaction. |
+| `hooks` | `MpesaHooks` | `undefined` | Optional telemetry lifecycle hooks (`onRequest`, `onResponse`, `onError`, `onRetry`, `onTokenRefresh`). |
 
 ---
 

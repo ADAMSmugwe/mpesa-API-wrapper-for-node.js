@@ -1,8 +1,9 @@
 import { AxiosInstance } from 'axios';
 import { TokenResponse, CachedToken, MpesaConfig } from './types';
 import { MpesaAuthError, MpesaResponseError } from './errors';
-import { executeWithRetry } from './client';
-import { MemoryTokenStorage, TokenStorage } from './token-storage';
+import { executeWithRetry, safeInvokeHook, safeLog } from './client';
+import { createTokenStorageScope, MemoryTokenStorage, TokenStorage } from './token-storage';
+import { resolveCredentials } from './config';
 
 export class TokenManager {
   private cachedToken: CachedToken | null = null;
@@ -15,7 +16,14 @@ export class TokenManager {
   constructor(httpClient: AxiosInstance, config: MpesaConfig) {
     this.httpClient = httpClient;
     this.config = config;
-    this.storage = config.tokenStorage ?? new MemoryTokenStorage();
+    const baseStorage = config.tokenStorage ?? new MemoryTokenStorage();
+    const { consumerKey, environment } = resolveCredentials(config);
+
+    if (typeof baseStorage.withScope === 'function' && consumerKey && environment) {
+      this.storage = baseStorage.withScope(createTokenStorageScope(environment, consumerKey));
+    } else {
+      this.storage = baseStorage;
+    }
   }
 
   public async getToken(): Promise<string> {
@@ -57,8 +65,10 @@ export class TokenManager {
   }
 
   private async generateToken(): Promise<string> {
-    const { cKey, cSecret } = this.config;
-    const credentials = Buffer.from(`${cKey}:${cSecret}`).toString('base64');
+    const { consumerKey, consumerSecret, environment } = resolveCredentials(this.config);
+    const resolvedEnv = environment ?? 'sandbox';
+    const credentials = Buffer.from(`${consumerKey}:${consumerSecret}`).toString('base64');
+    const start = performance.now();
 
     try {
       const response = await this.httpClient.get<TokenResponse>(
@@ -95,6 +105,20 @@ export class TokenManager {
         expiresAt,
       };
       this.hasFetchedToken = true;
+
+      const durationMs = Math.round((performance.now() - start) * 100) / 100;
+      safeInvokeHook(this.config.hooks?.onTokenRefresh, {
+        environment: resolvedEnv,
+        expiresInSeconds,
+        cached: false,
+        durationMs,
+      });
+      safeLog(this.config.logger, 'debug', 'OAuth access token refreshed', {
+        environment: resolvedEnv,
+        expiresInSeconds,
+        cached: false,
+        durationMs,
+      });
 
       return accessToken;
     } catch (error) {

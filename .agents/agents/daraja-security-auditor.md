@@ -32,5 +32,8 @@ When invoked, inspect the modified files in `src/` and `bin/` and verify every i
    - `c2bRegister` defaults to `/mpesa/c2b/v2/registerurl`.
    - Missing required callback/result/timeout URLs fail fast with `ValidationError`.
 7. **Logging Hygiene (`src/core/utils.ts`):** `sanitizeForLogging` handles circular references, arrays of objects, and redacts `authorization`, `token`, `secret`, `password`, `passkey`, `consumerKey`, `consumerSecret`, `securityCredential`, and `initiatorPassword`.
+8. **Telemetry Safety (`src/core/client.ts`, `src/core/token.ts`):** Hooks (`onRequest`, `onResponse`, `onError`, `onRetry`, `onTokenRefresh`) and `logger` never log raw `consumerKey`, `consumerSecret`, `passkey`, `access_token`, `Authorization`, or `SecurityCredential`, and exceptions thrown inside user hooks are caught so they never crash payment calls.
+9. **Multi-Tenant Isolation (`src/core/token-storage.ts`, `src/core/token.ts`, `src/core/pool.ts`):** Shared `TokenStorage` keys are scoped via a one-way SHA-256 hash of `environment + consumerKey` (never storing plaintext `consumerKey` inside Redis/MongoDB/File keys), preventing cross-tenant token overwrites.
+10. **Callback Parser Safety (`src/callbacks/parsers.ts`, `src/middleware/callback.ts`):** Framework-agnostic parsers handle malformed/missing nested Daraja fields gracefully without throwing unhandled `TypeError`s.
 
 Return a clear PASS / FAIL verdict with concrete file/line remediation items for any failure.

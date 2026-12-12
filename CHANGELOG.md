@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-11
+
+### Added
+- **Observability & Telemetry Hooks (`E1`):** Added `MpesaLogger`, `MpesaHooks` (`onRequest`, `onResponse`, `onError`, `onRetry`, `onTokenRefresh`), `RequestOptions` (`requestId`, `timeout`), correlation IDs (`X-Request-ID`), `durationMs` timing, and exception-safe sanitized logging across `authenticatedPost` and `TokenManager`.
+- **Framework-Agnostic Callback Parsers & ResultCode Catalog (`E2`):** Added `src/core/result-codes.ts` (`DARAJA_RESULT_CODES`, `describeResultCode`, `isSuccessResult`, `isUserCancelledResult`, `isRetryableResult`) and `src/callbacks/parsers.ts` (`verifyCallbackRequest`, `parseStkCallback`, `parseC2bCallback`, `parseDarajaResultCallback` + semantic aliases `parseB2cResult`, `parseB2bResult`, `parseReversalResult`, `parseAccountBalanceResult`, `parseTransactionStatusResult`, and `parseQueueTimeoutCallback`) with zero Express coupling.
+- **Multi-Tenant Isolation & `MpesaClientPool` (`E3`):** Added `createTokenStorageScope(environment, consumerKey)` (SHA-256 scoped storage keys) and `withScope()` on all built-in `TokenStorage` adapters (`MemoryTokenStorage`, `RedisTokenStorage`, `MongoDBTokenStorage`, `FileTokenStorage`), automatic scoping in `TokenManager`, and `MpesaClientPool` (`register`, `get`, `has`, `remove`, `listTenants`, `clear`).
+- Added unit test suites `test/observability.test.ts`, `test/callbacks-parsers.test.ts`, and `test/pool.test.ts`, and documented all three Enterprise Tier 1 features in `README.md`.
+
+### Changed
+- Refactored `src/middleware/callback.ts` to delegate verification and payload parsing to `src/callbacks/parsers.ts` while maintaining 100% backward compatibility.
+
 ## [2.1.0] - 2026-12-11
 
 ### Added
@@ -164,6 +175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Callback/webhook handling guide
   - Testing guide
 
+[2.2.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.2.0
 [2.1.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.1.0
 [2.0.1]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.0.1
 [2.0.0]: https://github.com/ADAMSmugwe/daraja-ts/releases/tag/v2.0.0

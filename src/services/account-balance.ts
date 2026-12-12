@@ -1,5 +1,10 @@
 import { AxiosInstance } from 'axios';
-import { AccountBalanceRequest, AccountBalanceResponse, MpesaConfig } from '../core/types';
+import {
+  AccountBalanceRequest,
+  AccountBalanceResponse,
+  MpesaConfig,
+  RequestOptions,
+} from '../core/types';
 import { TokenManager } from '../core/token';
 import { validateUrl } from '../core/utils';
 import { ValidationError, MissingConfigError } from '../core/errors';
@@ -16,7 +21,10 @@ export class AccountBalanceService {
     this.config = config;
   }
 
-  public async queryBalance(params: AccountBalanceRequest = {}): Promise<AccountBalanceResponse> {
+  public async queryBalance(
+    params: AccountBalanceRequest = {},
+    requestOptions?: RequestOptions,
+  ): Promise<AccountBalanceResponse> {
     if (!this.config.shortcode) {
       throw new MissingConfigError('shortcode');
     }
@@ -63,6 +71,7 @@ export class AccountBalanceService {
         maxRetries: this.config.maxRetries ?? 3,
         idempotent: true,
       },
+      requestOptions,
     );
   }
 }
